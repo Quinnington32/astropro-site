@@ -1,8 +1,4 @@
 // Sublease War Room client. One module drives all four pages.
-// PayPal's payment notices have not been getting through on our own domain, so on the live site they go to the
-// same Worker at its workers.dev address.
-const ipnUrl = () =>
-  (/(^|\.)astroprostudentresourcecenter\.com$/.test(location.hostname) ? "https://astropro-student-resource-center.mike-quinn8989.workers.dev" : location.origin) + "/api/sublease/paypal-ipn";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const money = (n) => "$" + Number(n).toLocaleString("en-US");
@@ -177,7 +173,6 @@ function startPage() {
     url.searchParams.set("amount", Number(payBtn.dataset.price).toFixed(2));
     url.searchParams.set("currency_code", "USD");
     url.searchParams.set("no_shipping", "1");
-    url.searchParams.set("notify_url", ipnUrl());
     url.searchParams.set("return", location.origin + "/sublease-war-room.html?paid=1&code=" + payCode);
     url.searchParams.set("cbt", "Continue to your Sublease War Room form");
     url.searchParams.set("cancel_return", location.origin + "/sublease-war-room.html#start");
@@ -630,7 +625,6 @@ async function managePage() {
     payUrl.searchParams.set("amount", Number(payBase.price).toFixed(2));
     payUrl.searchParams.set("currency_code", "USD");
     payUrl.searchParams.set("no_shipping", "1");
-    payUrl.searchParams.set("notify_url", ipnUrl());
     payUrl.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + saved);
     const copy = (key, label, text) =>
       `<div class="sl-kit"><div class="sl-kit-head"><h3>${esc(label)}</h3><button class="btn btn-ghost" type="button" data-copy="${key}">Copy</button></div><textarea class="sl-kit-edit" data-kit="${key}" rows="${Math.min(18, text.split("\n").length + 1)}" aria-label="${esc(label)} (you can edit it before copying)">${esc(edits[key] ?? text)}</textarea></div>`;
