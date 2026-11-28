@@ -886,7 +886,10 @@ test("sublease owner unlock link records a payment and emails the student", asyn
   const bad = await mf.dispatchFetch(origin + "/api/sublease/owner-unlock?code=unlockcode12&t=" + "0".repeat(32));
   assert.equal(bad.status, 403);
   assert.equal(await db.prepare("SELECT 1 x FROM sublease_credits WHERE code=?").bind("unlockcode12").first(), null);
-  const ok = await mf.dispatchFetch(origin + "/api/sublease/owner-unlock?code=unlockcode12&t=" + m[1]);
+  const look = await mf.dispatchFetch(origin + "/api/sublease/owner-unlock?code=unlockcode12&t=" + m[1]);
+  assert.match(await look.text(), /Yes, I was paid/);
+  assert.equal(await db.prepare("SELECT 1 x FROM sublease_credits WHERE code=?").bind("unlockcode12").first(), null); // opening the link changes nothing
+  const ok = await mf.dispatchFetch(origin + "/api/sublease/owner-unlock?code=unlockcode12&t=" + m[1], { method: "POST" });
   assert.equal(ok.status, 200);
   const credit = await db.prepare("SELECT txn_id FROM sublease_credits WHERE code=?").bind("unlockcode12").first();
   assert.equal(credit.txn_id, "MANUAL-unlockcode12");
@@ -1071,4 +1074,29 @@ test("sublease war room: the buyer's return from PayPal records the payment with
   assert.equal((await credit()).txn_id, tx);
   await call(env);
   assert.equal(notes.length, 1); // a refresh does not record or alert twice
+});
+
+test("sublease owner approval puts an already submitted listing live", async () => {
+  const { handleSublease } = await import("../worker/sublease.mjs");
+  const made = await mf.dispatchFetch(origin + "/api/sublease/listings", { method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.97" }, body: JSON.stringify({
+    market: "housing-austin-tx", marketName: "Austin, TX", area: "West Campus", title: "Waiting on payment", description: "A place that is waiting for its payment.",
+    ownerName: "Lee", ownerEmail: "lee@example.com", permission: "approved", type: "relet", furnished: "no", utilities: "no",
+    startDate: "2027-05-15", endDate: "2027-08-15", rent: 700, bedrooms: 1, bathrooms: 1, photos: ["data:image/jpeg;base64," + "A".repeat(200)], consent: true, payCode: "waitingcode1" }) });
+  const { id } = await made.json();
+  const row = () => db.prepare("SELECT status, txn_id FROM sublease_listings WHERE id=?").bind(id).first();
+  assert.equal((await row()).status, "pending_payment");
+  const { runSubleaseJobs } = await import("../worker/sublease.mjs");
+  await db.prepare("INSERT INTO sublease_intents (code,email,created_at) VALUES (?,?,?)").bind("linkcode0001", "l@example.com", new Date(Date.now() - 3600000).toISOString()).run();
+  const alerts = [];
+  await runSubleaseJobs({ DB: db }, { notify: async (s, t) => alerts.push(t), mail: async () => true });
+  // same signing key as the alert emails
+  const secret = (await db.prepare("SELECT v FROM sublease_secrets WHERE k='owner'").first()).v;
+  const { createHmac } = await import("node:crypto");
+  const t = createHmac("sha256", secret).update("unlock:waitingcode1").digest("hex").slice(0, 32);
+  const url = origin + "/api/sublease/owner-unlock?code=waitingcode1&t=" + t;
+  await mf.dispatchFetch(url);
+  assert.equal((await row()).status, "pending_payment");
+  assert.match(await (await mf.dispatchFetch(url, { method: "POST" })).text(), /Listing is live/);
+  assert.deepEqual(await row(), { status: "live", txn_id: "MANUAL-waitingcode1" });
+  assert.match(await (await mf.dispatchFetch(url, { method: "POST" })).text(), /Already recorded/);
 });

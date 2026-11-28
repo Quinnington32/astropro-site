@@ -174,6 +174,7 @@ const photoCounts = async (env, ids) => {
 
 // Records a payment PayPal has confirmed. Safe to call more than once for the same payment.
 const recordPayment = async (env, h, d, now, mark) => {
+  let emailed = false;
   const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
   const r = await env.DB.prepare(
     "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
@@ -207,6 +208,7 @@ const recordPayment = async (env, h, d, now, mark) => {
         const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(d.id).first().catch(() => null);
         const link = SITE(env) + "/sublease-war-room.html?code=" + d.id + "#start";
         const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your $39 onboarding payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
+        emailed = sent;
         await h.notify?.(
           "Sublease War Room payment received" + (it?.email ? " from " + it.email : ""),
           "PayPal payment " + d.txn + " confirmed (pay code " + d.id + ")." + (it?.email ? "\nStudent: " + it.email + (sent ? " (we emailed them the form link)" : " (we could NOT email them, send them this link: " + link + ")") : "\nWe have no email for this payer. Form link: " + link) + "\n\nThey can now fill out the onboarding form.",
@@ -214,6 +216,7 @@ const recordPayment = async (env, h, d, now, mark) => {
       }
     }
   }
+  return emailed;
 };
 
 export async function handleSublease(request, env, path, h) {
@@ -301,16 +304,22 @@ export async function handleSublease(request, env, path, h) {
   }
 
   // Owner taps this link (from an alert email) after seeing the payment in PayPal: records the payment and emails the student their form link.
-  if (path === "/api/sublease/owner-unlock" && request.method === "GET") {
+  // Opening the link only shows a button, so a mail scanner that follows links cannot approve a payment.
+  if (path === "/api/sublease/owner-unlock" && ["GET", "POST"].includes(request.method)) {
     const code = clean(new URL(request.url).searchParams.get("code"), 20).toLowerCase(),
       t = clean(new URL(request.url).searchParams.get("t"), 64);
-    const page = (msg, status = 200) => new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 20px;color:#172447"><h2>' + htmlEsc(msg[0]) + "</h2><p>" + htmlEsc(msg[1]) + "</p>", { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
+    const page = (msg, status = 200, extra = "") => new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 20px;color:#172447"><h2>' + htmlEsc(msg[0]) + "</h2><p>" + htmlEsc(msg[1]) + "</p>" + extra, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
     if (!ID.test(code) || !t || t !== (await unlockToken(env, code))) return page(["Link not valid", "This unlock link is wrong or expired."], 403);
+    const listing = () => env.DB.prepare("SELECT json_extract(data_json,'$.title') title, txn_id FROM sublease_listings WHERE id=? OR pay_code=?").bind(code, code).first();
+    const before = await listing();
+    if (before?.txn_id) return page(["Already recorded", '"' + before.title + '" already has a payment on it. Nothing to do.']);
     const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(code).first();
-    await env.DB.prepare("INSERT OR IGNORE INTO sublease_credits (code,txn_id,paid_at) VALUES (?,?,?)").bind(code, "MANUAL-" + code, now).run();
+    if (request.method === "GET")
+      return page(["Did you get this payment?", "Check PayPal for a $39 payment with item number " + code + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap the button if you see it."], 200, '<form method="post"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">Yes, I was paid</button></form>');
+    const sent = await recordPayment(env, h, { id: code, txn: "MANUAL-" + code }, now, async () => {});
+    if (before) return page(["Listing is live", '"' + before.title + '" is now live for ' + LIVE_DAYS + " days."]);
     const link = SITE(env) + "/sublease-war-room.html?code=" + code + "#start";
-    const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your $39 onboarding payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
-    return page(["Unlocked", it?.email ? (sent ? "Their form is unlocked and we emailed " + it.email + " the link." : "Their form is unlocked, but the email could not be sent. Send them: " + link) : "Their form is unlocked. We have no email for them. Link: " + link]);
+    return page(["Unlocked", it?.email ? (sent ? "Their form is unlocked and we emailed " + it.email + " the link." : "Their form is unlocked. Send them this link if they do not have it: " + link) : "Their form is unlocked. We have no email for them. Link: " + link]);
   }
 
   // Checkout started: capture the email so the form link can always reach the student.
@@ -504,7 +513,7 @@ export async function handleSublease(request, env, path, h) {
     ]);
     await h.notify?.(
       (data.market.startsWith("c-") ? "NEW MARKET: " : "") + "New Sublease War Room listing — " + data.marketName + " (" + id + ")",
-      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. A PayPal payment with item number " + id + " makes it live for " + LIVE_DAYS + " days automatically."),
+      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode || id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
     );
     if (paidCredit) await shareAlert(env, h, id);
     const manageUrl = SITE(env) + "/sublease-manage.html#" + id + "." + token;
