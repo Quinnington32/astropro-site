@@ -3957,20 +3957,20 @@ html, body { overflow-x: clip; }
 .sl-shots .sl-phone-frame img { border: 0; border-radius: 28px; box-shadow: none; max-width: none; margin: 0; }
 .sl-shot-side figure:first-child img { max-width: none; }
 
-/* Sublease War Room highlight: brand navy with an orange accent (replaces the old caution-tape look) */
-.tape-btn{padding:0;border-radius:999px;background:#172447;color:#fff;border:2px solid #E77B25;box-shadow:0 4px 12px rgba(23,36,71,.18)}
+/* Sublease War Room highlight: brand navy (replaces the old caution-tape look) */
+.tape-btn{padding:0;border-radius:999px;background:#172447;color:#fff;border:2px solid #172447;box-shadow:0 4px 12px rgba(23,36,71,.18)}
 .tape-btn span{padding:10px 22px;background:transparent;color:#fff;border-radius:999px}
 .tape-btn:hover span,.tape-btn:focus-visible span{background:#22356b}
-.tape-btn:focus-visible{outline:3px solid #E77B25;outline-offset:2px}
-.tape-banner{padding:0;background:#172447;color:#fff;border:3px solid #E77B25;border-radius:14px;box-shadow:0 8px 22px rgba(23,36,71,.22)}
+.tape-btn:focus-visible{outline:3px solid #172447;outline-offset:2px}
+.tape-banner{padding:0;background:#172447;color:#fff;border:3px solid #172447;border-radius:14px;box-shadow:0 8px 22px rgba(23,36,71,.22)}
 .tape-banner-inner{background:transparent;border-radius:0;color:#fff}
 .tape-banner-inner span{color:#cfd6ee}
-.tape-banner-inner em{color:#E77B25}
-.resource-tile.tape-tile{background:#172447;color:#fff;border-color:#172447;box-shadow:inset 0 -5px 0 #E77B25}
+.tape-banner-inner em{color:#fff}
+.resource-tile.tape-tile{background:#172447;color:#fff;border-color:#172447;box-shadow:none}
 .resource-tile.tape-tile h3{background:none;padding:0;color:#fff}
-.page-hero.tape-page{padding:0;background:#172447;border:0;border-bottom:5px solid #E77B25}
+.page-hero.tape-page{padding:0;background:#172447;border:0;border-bottom:0}
 .tape-page-in{background:transparent;padding-block:36px 40px;border-radius:0}
 .tape-page-in,.tape-page-in h1,.tape-page-in .lede,.tape-page-in .eyebrow,.tape-page-in .back-link{color:#fff}
-.tape-page-in .eyebrow{color:#E77B25}
+.tape-page-in .eyebrow{color:#cfd6ee}
 .tape-page-in .btn-ghost{border-color:rgba(255,255,255,.7);color:#fff;background:transparent}
-.tape-page-in .btn-primary{background:#E77B25;color:#fff;border-color:#E77B25}
+.tape-page-in .btn-primary{background:#fff;color:#172447;border-color:#fff}
