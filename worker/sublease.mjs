@@ -172,6 +172,50 @@ const photoCounts = async (env, ids) => {
   return Object.fromEntries(results.map((r) => [r.listing_id, r.c]));
 };
 
+// Records a payment PayPal has confirmed. Safe to call more than once for the same payment.
+const recordPayment = async (env, h, d, now, mark) => {
+  const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
+  const r = await env.DB.prepare(
+    "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
+  )
+    .bind(now, expires, d.txn, now, d.id)
+    .run()
+    .catch(() => null);
+  let hit = r?.meta?.changes === 1 ? d.id : null;
+  if (!hit) {
+    const r2 = await env.DB.prepare(
+      "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE pay_code=? AND txn_id IS NULL",
+    )
+      .bind(now, expires, d.txn, now, d.id)
+      .run()
+      .catch(() => null);
+    if (r2?.meta?.changes === 1) hit = d.id;
+  }
+  if (hit) {
+    await mark("ipn_listing_live");
+    await shareAlert(env, h, hit);
+    await h.notify?.("Sublease War Room payment received (" + d.id + ")", "PayPal payment " + d.txn + " confirmed for listing " + d.id + ". It is live for " + LIVE_DAYS + " days.");
+  } else {
+    const exists = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
+    if (!exists) {
+      const c = await env.DB.prepare("INSERT OR IGNORE INTO sublease_credits (code,txn_id,paid_at) VALUES (?,?,?)")
+        .bind(d.id, d.txn, now)
+        .run()
+        .catch(() => null);
+      if (c?.meta?.changes === 1) await mark("ipn_credited");
+      if (c?.meta?.changes === 1) {
+        const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(d.id).first().catch(() => null);
+        const link = SITE(env) + "/sublease-war-room.html?code=" + d.id + "#start";
+        const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your $39 onboarding payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
+        await h.notify?.(
+          "Sublease War Room payment received" + (it?.email ? " from " + it.email : ""),
+          "PayPal payment " + d.txn + " confirmed (pay code " + d.id + ")." + (it?.email ? "\nStudent: " + it.email + (sent ? " (we emailed them the form link)" : " (we could NOT email them, send them this link: " + link + ")") : "\nWe have no email for this payer. Form link: " + link) + "\n\nThey can now fill out the onboarding form.",
+        );
+      }
+    }
+  }
+};
+
 export async function handleSublease(request, env, path, h) {
   const { json } = h;
   if (!env.DB)
@@ -204,47 +248,44 @@ export async function handleSublease(request, env, path, h) {
       await mark("ipn_rejected");
       return new Response("ignored");
     }
-    const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
-    const r = await env.DB.prepare(
-      "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
-    )
-      .bind(now, expires, d.txn, now, d.id)
-      .run()
-      .catch(() => null);
-    let hit = r?.meta?.changes === 1 ? d.id : null;
-    if (!hit) {
-      const r2 = await env.DB.prepare(
-        "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE pay_code=? AND txn_id IS NULL",
-      )
-        .bind(now, expires, d.txn, now, d.id)
-        .run()
-        .catch(() => null);
-      if (r2?.meta?.changes === 1) hit = d.id;
-    }
-    if (hit) {
-      await mark("ipn_listing_live");
-      await shareAlert(env, h, hit);
-      await h.notify?.("Sublease War Room payment received (" + d.id + ")", "PayPal payment " + d.txn + " confirmed for listing " + d.id + ". It is live for " + LIVE_DAYS + " days.");
-    } else {
-      const exists = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
-      if (!exists) {
-        const c = await env.DB.prepare("INSERT OR IGNORE INTO sublease_credits (code,txn_id,paid_at) VALUES (?,?,?)")
-          .bind(d.id, d.txn, now)
-          .run()
-          .catch(() => null);
-        if (c?.meta?.changes === 1) await mark("ipn_credited");
-        if (c?.meta?.changes === 1) {
-          const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(d.id).first().catch(() => null);
-          const link = SITE(env) + "/sublease-war-room.html?code=" + d.id + "#start";
-          const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your $39 onboarding payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
-          await h.notify?.(
-            "Sublease War Room payment received" + (it?.email ? " from " + it.email : ""),
-            "PayPal payment " + d.txn + " confirmed (pay code " + d.id + ")." + (it?.email ? "\nStudent: " + it.email + (sent ? " (we emailed them the form link)" : " (we could NOT email them, send them this link: " + link + ")") : "\nWe have no email for this payer. Form link: " + link) + "\n\nThey can now fill out the onboarding form.",
-          );
-        }
-      }
-    }
+    await recordPayment(env, h, d, now, mark);
     return new Response("ok");
+  }
+
+  // The buyer is back from PayPal with a transaction number: ask PayPal about it ourselves (PDT),
+  // so a listing does not depend on PayPal being able to reach us.
+  if (path === "/api/sublease/paypal-return" && request.method === "POST") {
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    if (!env.PAYPAL_PDT_TOKEN) return json({ ok: false, why: "not set up" });
+    const raw = await h.readJson(request).catch(() => ({}));
+    const tx = clean(raw.tx, 40);
+    if (!/^[A-Za-z0-9]{8,32}$/.test(tx)) return json({ error: "Invalid transaction." }, 400);
+    if (!(await h.quota(env.DB, "sublease-pdt:" + ip + ":" + day, 30, Date.now() + 86400000)))
+      return json({ error: "Too many attempts. Try again tomorrow." }, 429);
+    const mark = (name) =>
+      env.DB.prepare("INSERT INTO sublease_events (day,name,n) VALUES (?,?,1) ON CONFLICT(day,name) DO UPDATE SET n=n+1").bind(now.slice(0, 10), name).run().catch(() => null);
+    const res = await (h.fetch || fetch)("https://www.paypal.com/cgi-bin/webscr", {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded", "user-agent": "AstroPro-PDT" },
+      body: new URLSearchParams({ cmd: "_notify-synch", tx, at: env.PAYPAL_PDT_TOKEN }).toString(),
+    }).catch(() => null);
+    const lines = res ? (await res.text()).split(/\r?\n/).filter(Boolean) : [];
+    if (lines[0] !== "SUCCESS") {
+      await mark("pdt_unverified");
+      return json({ ok: false, why: "not confirmed" });
+    }
+    const p = new URLSearchParams(lines.slice(1).join("&"));
+    const d = ipnDecision(p, {
+      business: env.PAYPAL_BUSINESS_EMAIL || PAYPAL_DEFAULT_BUSINESS,
+      price: Number(env.SUBLEASE_PRICE || PAYPAL_DEFAULT_PRICE),
+    });
+    if (!d.ok || d.txn !== tx) {
+      await mark("pdt_rejected");
+      return json({ ok: false, why: d.why || "mismatch" });
+    }
+    await mark("pdt_confirmed");
+    await recordPayment(env, h, d, now, mark);
+    return json({ ok: true });
   }
 
   // Anonymous funnel counts (no personal data): one counter per day and step.

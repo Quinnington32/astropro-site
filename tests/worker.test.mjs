@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { randomUUID, createHash } from "node:crypto";
-import { customMarketPage } from "../worker/sublease.mjs";
+import { customMarketPage, handleSublease } from "../worker/sublease.mjs";
 import { validateSubmission, notifyPartnerCampaign, notifySubmission, buildRawEmail } from "../worker/index.mjs";
 let mf, db;
 const token = "local-test-only-secret-".repeat(3);
@@ -1036,4 +1036,39 @@ test("sublease progress: ticks save to the account, are cleaned, and come back o
   const r = await mf.dispatchFetch(origin + "/api/sublease/manage/" + id, { method: "POST", headers: h2, body: JSON.stringify({ action: "progress", done: ["d1a", "tsh3", "d1a", "BAD ID", 5, "marketplace"] }) });
   assert.equal(r.status, 200);
   assert.deepEqual((await get()).sort(), ["d1a", "marketplace", "tsh3"]);
+});
+
+test("sublease war room: the buyer's return from PayPal records the payment without a PayPal notice", async () => {
+  const code = "pdtcode12345",
+    tx = "PDTTXN0000001";
+  const reply = (over = {}) =>
+    "SUCCESS\n" + Object.entries({ payment_status: "Completed", receiver_email: "michael.squinn8989%40gmail.com", mc_currency: "USD", mc_gross: "39.00", item_number: code, txn_id: tx, ...over }).map(([k, v]) => k + "=" + v).join("\n");
+  let answer = reply(),
+    sent = "";
+  const notes = [];
+  const h = {
+    json: (data, status = 200) => Response.json(data, { status }),
+    readJson: (r) => r.json(),
+    isSameOrigin: () => true,
+    quota: async () => true,
+    notify: async (subject) => notes.push(subject),
+    mail: async () => true,
+    fetch: async (_url, init) => ((sent = init.body), new Response(answer)),
+  };
+  const call = async (env, body = { tx }) =>
+    (await handleSublease(new Request(origin + "/api/sublease/paypal-return", { method: "POST", body: JSON.stringify(body) }), env, "/api/sublease/paypal-return", h)).json();
+  const credit = () => db.prepare("SELECT txn_id FROM sublease_credits WHERE code=?").bind(code).first();
+  assert.deepEqual(await call({ DB: db }), { ok: false, why: "not set up" });
+  const env = { DB: db, PAYPAL_PDT_TOKEN: "test-token" };
+  for (const bad of ["FAIL\nError: 4003", reply({ mc_gross: "1.00" }), reply({ receiver_email: "someone%40else.com" }), reply({ txn_id: "OTHERTXN00001" })]) {
+    answer = bad;
+    assert.equal((await call(env)).ok, false);
+    assert.equal(await credit(), null);
+  }
+  answer = reply();
+  assert.deepEqual(await call(env), { ok: true });
+  assert.match(sent, /cmd=_notify-synch&tx=PDTTXN0000001&at=test-token/);
+  assert.equal((await credit()).txn_id, tx);
+  await call(env);
+  assert.equal(notes.length, 1); // a refresh does not record or alert twice
 });

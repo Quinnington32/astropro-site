@@ -15,6 +15,18 @@ const api = async (path, options = {}) => {
   if (!res.ok) throw new Error(data.error || "Something went wrong. Please try again.");
   return data;
 };
+// Back from PayPal: it adds the transaction number to the address. Take it out of the address bar
+// (with anything else PayPal added) and have the server confirm the payment with PayPal.
+const paypalConfirmed = (() => {
+  const m = /[?&]tx=([A-Za-z0-9]{8,32})(?=[&#]|$)/.exec(location.href);
+  if (!m) return Promise.resolve(null);
+  const from = new URLSearchParams(location.search),
+    keep = new URLSearchParams();
+  for (const k of ["paid", "code", "market", "classic"]) if (from.has(k)) keep.set(k, from.get(k));
+  const query = keep.toString();
+  history.replaceState(null, "", location.pathname + (query ? "?" + query : "") + location.hash.split(/[?&]/)[0]);
+  return api("/paypal-return", { method: "POST", body: JSON.stringify({ tx: m[1] }) }).catch(() => null);
+})();
 const say = (el, text, ok = false) => {
   if (!el) return;
   el.textContent = text;
@@ -162,8 +174,7 @@ function startPage() {
     url.searchParams.set("currency_code", "USD");
     url.searchParams.set("no_shipping", "1");
     url.searchParams.set("notify_url", location.origin + "/api/sublease/paypal-ipn");
-    url.searchParams.set("return", location.origin + "/sublease-war-room.html?paid=1&code=" + payCode + "#start");
-    url.searchParams.set("rm", "1");
+    url.searchParams.set("return", location.origin + "/sublease-war-room.html?paid=1&code=" + payCode);
     url.searchParams.set("cbt", "Continue to your Sublease War Room form");
     url.searchParams.set("cancel_return", location.origin + "/sublease-war-room.html#start");
     return url.href;
@@ -235,7 +246,10 @@ function startPage() {
   };
   (async () => {
     // Coming back from PayPal: open the form right away. Confirmation can take a minute, so it never makes them wait.
-    if (/[?&]paid=1/.test(location.search)) return openForm(true);
+    if (/[?&]paid=1/.test(location.search)) {
+      await paypalConfirmed;
+      return openForm(true);
+    }
     const st = await creditStatus();
     if (st.paid && !st.used) return openForm(/[?&]code=/.test(location.search) || location.hash === "#start");
     if (st.used) {
@@ -561,11 +575,13 @@ async function managePage() {
   const headers = { "x-manage-token": saved };
   if (!/[?&]classic=1/.test(location.search)) {
     const { mountWarRoom } = await import("./war-room-app.js");
+    await paypalConfirmed;
     return mountWarRoom({ id, saved, dash, root, groups, payBase, api, $, $$, esc, money, dateText, say, copyText, pingShare, wireShare, shareBar, shrink, typeLabel, kit });
   }
   const render = async () => {
     let data;
     try {
+      await paypalConfirmed;
       data = await api("/manage/" + id, { headers });
     } catch (e) {
       dash.innerHTML = `<div class="empty-state"><h2>We couldn't open that dashboard.</h2><p>${esc(e.message)}</p></div>`;
@@ -611,7 +627,7 @@ async function managePage() {
     payUrl.searchParams.set("currency_code", "USD");
     payUrl.searchParams.set("no_shipping", "1");
     payUrl.searchParams.set("notify_url", location.origin + "/api/sublease/paypal-ipn");
-    payUrl.searchParams.set("return", location.origin + "/sublease-manage.html#" + id + "." + saved);
+    payUrl.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + saved);
     const copy = (key, label, text) =>
       `<div class="sl-kit"><div class="sl-kit-head"><h3>${esc(label)}</h3><button class="btn btn-ghost" type="button" data-copy="${key}">Copy</button></div><textarea class="sl-kit-edit" data-kit="${key}" rows="${Math.min(18, text.split("\n").length + 1)}" aria-label="${esc(label)} (you can edit it before copying)">${esc(edits[key] ?? text)}</textarea></div>`;
     dash.innerHTML = `

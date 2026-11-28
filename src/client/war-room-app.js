@@ -279,7 +279,7 @@ export async function mountWarRoom(h) {
       u.searchParams.set("item_name", "Sublease War Room listing — " + l.marketName); u.searchParams.set("item_number", l.id);
       u.searchParams.set("amount", Number(pb.price).toFixed(2)); u.searchParams.set("currency_code", "USD"); u.searchParams.set("no_shipping", "1");
       u.searchParams.set("notify_url", location.origin + "/api/sublease/paypal-ipn");
-      u.searchParams.set("return", location.origin + "/sublease-manage.html#" + id + "." + saved);
+      u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + saved);
       out += `<div class="callout"><h2>${l.status === "expired" ? "Bring your listing back" : "Publish your listing"}</h2><p>${l.status === "expired" ? "Your listing ended." : "Your listing is saved but not live yet."} Pay the one-time listing fee and it goes live for 60 days. Your reference code is <code>${esc(l.id)}</code>.</p><p><a class="btn btn-primary" href="${u.href}" rel="noopener">Pay $${esc(pb.price)} with PayPal</a></p></div>`;
     }
     return out;
