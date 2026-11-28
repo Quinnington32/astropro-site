@@ -310,12 +310,12 @@ export async function handleSublease(request, env, path, h) {
       t = clean(new URL(request.url).searchParams.get("t"), 64);
     const page = (msg, status = 200, extra = "") => new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="font-family:Arial,sans-serif;max-width:480px;margin:48px auto;padding:0 20px;color:#172447"><h2>' + htmlEsc(msg[0]) + "</h2><p>" + htmlEsc(msg[1]) + "</p>" + extra, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store", "x-robots-tag": "noindex" } });
     if (!ID.test(code) || !t || t !== (await unlockToken(env, code))) return page(["Link not valid", "This unlock link is wrong or expired."], 403);
-    const listing = () => env.DB.prepare("SELECT json_extract(data_json,'$.title') title, txn_id FROM sublease_listings WHERE id=? OR pay_code=?").bind(code, code).first();
+    const listing = () => env.DB.prepare("SELECT id, json_extract(data_json,'$.title') title, txn_id FROM sublease_listings WHERE id=? OR pay_code=?").bind(code, code).first();
     const before = await listing();
     if (before?.txn_id) return page(["Already recorded", '"' + before.title + '" already has a payment on it. Nothing to do.']);
     const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(code).first();
     if (request.method === "GET")
-      return page(["Did you get this payment?", "Check PayPal for a $39 payment with item number " + code + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap the button if you see it."], 200, '<form method="post"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">Yes, I was paid</button></form>');
+      return page(["Did you get this payment?", "Check PayPal for a $39 payment with item number " + code + (before && before.id !== code ? " or " + before.id : "") + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap the button if you see it."], 200, '<form method="post"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">Yes, I was paid</button></form>');
     const sent = await recordPayment(env, h, { id: code, txn: "MANUAL-" + code }, now, async () => {});
     if (before) return page(["Listing is live", '"' + before.title + '" is now live for ' + LIVE_DAYS + " days."]);
     const link = SITE(env) + "/sublease-war-room.html?code=" + code + "#start";
@@ -513,7 +513,7 @@ export async function handleSublease(request, env, path, h) {
     ]);
     await h.notify?.(
       (data.market.startsWith("c-") ? "NEW MARKET: " : "") + "New Sublease War Room listing — " + data.marketName + " (" + id + ")",
-      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode || id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
+      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode ? payCode + " or " + id : id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
     );
     if (paidCredit) await shareAlert(env, h, id);
     const manageUrl = SITE(env) + "/sublease-manage.html#" + id + "." + token;
