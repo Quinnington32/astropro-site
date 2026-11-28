@@ -195,6 +195,9 @@ const recordPayment = async (env, h, d, now, mark) => {
   if (hit) {
     await mark("ipn_listing_live");
     await shareAlert(env, h, hit);
+    const own = await env.DB.prepare("SELECT owner_email FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
+    if (own?.owner_email)
+      emailed = await sendStudent(h, own.owner_email, "Payment received: your Sublease War Room is unlocked", ["Your payment is confirmed, your listing is live for " + LIVE_DAYS + " days and your War Room is open.", "Use the private link we emailed when you saved your listing, or tap below and enter this email address to get a new one."], "Open my War Room", SITE(env) + "/sublease-manage.html");
     await h.notify?.("Sublease War Room payment received (" + d.id + ")", "PayPal payment " + d.txn + " confirmed for listing " + d.id + ". It is live for " + LIVE_DAYS + " days.");
   } else {
     const exists = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
@@ -317,7 +320,7 @@ export async function handleSublease(request, env, path, h) {
     if (request.method === "GET")
       return page(["Did you get this payment?", "Check PayPal for a $39 payment with item number " + code + (before && before.id !== code ? " or " + before.id : "") + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap the button if you see it."], 200, '<form method="post"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">Yes, I was paid</button></form>');
     const sent = await recordPayment(env, h, { id: code, txn: "MANUAL-" + code }, now, async () => {});
-    if (before) return page(["Listing is live", '"' + before.title + '" is now live for ' + LIVE_DAYS + " days."]);
+    if (before) return page(["Listing is live", '"' + before.title + '" is now live for ' + LIVE_DAYS + " days." + (sent ? " We emailed the student." : " We could not email the student, so please let them know.")]);
     const link = SITE(env) + "/sublease-war-room.html?code=" + code + "#start";
     return page(["Unlocked", it?.email ? (sent ? "Their form is unlocked and we emailed " + it.email + " the link." : "Their form is unlocked. Send them this link if they do not have it: " + link) : "Their form is unlocked. We have no email for them. Link: " + link]);
   }
@@ -521,8 +524,8 @@ export async function handleSublease(request, env, path, h) {
       h,
       data.ownerEmail,
       paidCredit ? "Your Sublease War Room is live" : "Your Sublease War Room listing is saved",
-      [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved. It goes live as soon as your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
-      "Open my Sublease War Room",
+      [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved. Your War Room unlocks and your listing goes live as soon as your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
+      paidCredit ? "Open my Sublease War Room" : "Check my listing",
       manageUrl,
     );
     return json({ ok: true, id, manageToken: token, live: !!paidCredit, emailed }, 201);

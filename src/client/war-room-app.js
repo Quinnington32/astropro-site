@@ -409,6 +409,11 @@ export async function mountWarRoom(h) {
 
   // ---------- paint ----------
   const paint = () => {
+    // Nothing in the War Room opens until the listing has been paid for.
+    if (!data.paidAt && ["pending_payment", "expired"].includes(l.status)) {
+      dash.innerHTML = `<div class="wr"><div class="callout"><h2>Your War Room is locked</h2><p><strong>Already paid? Please don't pay again.</strong> It unlocks once your payment is confirmed and we'll email you. Reload this page to check.</p></div>${banners()}</div>`;
+      return;
+    }
     dash.innerHTML = `<div class="wr">${commandCenter()}${banners()}<div class="wr-shell">${nav()}<main class="wr-main" id="wrMain" tabindex="-1">${center()}</main></div></div>`;
     $$("[data-w]", dash).forEach((e) => { e.style.width = Math.max(0, Math.min(100, Number(e.dataset.w))) + "%"; });
     $$(".wr-score i", dash).forEach((e) => { const m = /(\d+) \/ 100/.exec($(".wr-ph h2", dash)?.textContent || ""); e.style.width = (m ? m[1] : 0) + "%"; });
