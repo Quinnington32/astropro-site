@@ -84,6 +84,7 @@ export function page({
   file = "index.html",
   noindex = false,
   faq = null,
+  extraLd = [],
 }) {
   const url = canonicalRoot + (file === "index.html" ? "" : file);
   const ld = noindex
@@ -101,6 +102,7 @@ export function page({
               "@context": "https://schema.org",
               "@graph": [
                 { "@type": "WebPage", "@id": url + "#page", url, name: title, description, isPartOf: { "@id": canonicalRoot + "#website" }, inLanguage: "en-US" },
+                ...extraLd,
                 ...(faq ? [{ "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: q, acceptedAnswer: { "@type": "Answer", text: a } })) }] : []),
                 { "@type": "BreadcrumbList", itemListElement: [
                   { "@type": "ListItem", position: 1, name: "Home", item: canonicalRoot },

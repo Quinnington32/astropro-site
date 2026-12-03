@@ -214,6 +214,7 @@ const home = `
     <div class="resource-tiles">${homeCategories.map(([symbol, href, title, tone]) => `<a class="resource-tile${href === "sublease-war-room.html" ? " tape-tile" : ""}" href="${href}"><span class="category-icon tone-${tone}">${icon(symbol)}</span><h3>${title}</h3></a>`).join("")}</div>
   </div>
 </section>
+<section class="wrap prose home-housing" id="student-housing-markets"><h2>Student housing near popular schools</h2><p>Apartments, subleases and lease takeovers near campus, with local tips for each school. <a href="housing.html">Browse all ${markets.length} housing markets</a>.</p><ul class="link-grid">${["college-station-tx","austin-tx","columbus","ann-arbor","tempe-az","gainesville","san-marcos-tx","houston","denton","tucson-az","madison","minneapolis","tampa","provo-ut","raleigh-nc","fort-collins-co"].map((id) => markets.find((x) => x.id === "housing-" + id)).filter(Boolean).map((x) => `<li><a href="${x.file}">Student housing near ${e(/^Colleges and universities near/.test(x.school) ? x.place.split(",")[0] : x.school.split(/ & |, /)[0])}</a></li>`).join("")}</ul></section>
 <section id="mission" class="home-support">
   <div class="wrap support-panel">
     <div><p class="eyebrow">A little help goes a long way</p><h2>You don’t have to figure it all out alone.</h2><p>Find support for the college stuff—and the life stuff.</p><a class="btn btn-light" href="school-resources.html">Find help at my school ${icon("arrow")}</a></div>
@@ -379,6 +380,29 @@ function rentalCard(p, m, { badge, feed }) {
   const fallback = "Official source reviewed. Confirm current floor plans, pricing, and availability directly with the property.";
   return `<article class="rental-card" id="${feed ? "feed-" : ""}${e(p.id)}">${rentalVisual(p, m, badge)}<div class="rental-body"><div class="card-heading"><h3>${e(p.name)}</h3>${saveButton({ ...p, name: p.name })}</div>${when}${p.address ? `<p class="rental-meta">${e(p.address)}</p>` : ""}<p>${e(p.summary || fallback)}</p><div class="cta-row">${site}${maps}${post}</div><p class="review-date">${p.verifiedAt ? "Official source reviewed " + dateLabel(p.verifiedAt) + ". Check current pricing and availability with the property." : "Not independently verified. Confirm details with the property."}</p></div></article>`;
 }
+
+const marketFaq = (m) => {
+  const name = seoPrimary(m);
+  const city = m.place.split(",")[0];
+  return [
+    [`Where do students live near ${name}?`, `${m.description} Compare the properties on this page by address, commute to campus, lease length and total monthly cost before you apply.`],
+    [`How do I find a sublease or lease takeover near ${name}?`, `Start with the live listings on this page and the local student Facebook groups for ${city}. Tour in person or on live video, confirm the landlord has approved the sublease or takeover, and never send a deposit before seeing the unit.`],
+    [`What should I ask an apartment near ${name} before signing?`, `Ask for a written quote with rent, utilities, parking, internet, fees and deposits, plus the early termination, sublease and relet policy. Those last three decide how much it costs to leave early.`],
+    [`Can I get out of my lease early in ${city}?`, `Often yes. Common routes are a relet through the property, a sublease, a lease takeover or paying a termination fee. Read your lease first and ask the landlord in writing.`],
+  ];
+};
+const localSection = (m) => {
+  const name = seoPrimary(m);
+  const city = m.place.split(",")[0];
+  const st = stateOf(m);
+  const related = markets.filter((x) => x.id !== m.id && st && stateOf(x) === st).slice(0, 6);
+  const count = m.properties.length;
+  return `<section class="wrap prose" id="local-guide"><h2>Student housing near ${e(name)}: what to know</h2><p>${e(m.description)} This page collects student-friendly apartments and listings near ${e(m.school)} in ${e(m.place)}${count ? `, including ${count} propert${count === 1 ? "y" : "ies"} we have reviewed against official sites` : ""}. Prices and availability change fast, so confirm every detail with the property directly.</p><h3>Before you sign a lease in ${e(city)}</h3><ul><li>Get a written total monthly cost: rent, utilities, parking, internet, fees and deposits.</li><li>Check the walking, bus or driving commute to campus at the times you will actually travel.</li><li>Ask the sublease, relet and early termination policy now, in case plans change.</li><li>Be wary of any listing that asks for money before you see the unit.</li></ul><p>${seoIds.has(m.id) ? `Need to leave a lease instead? Read <a href="${seoFile(m)}">how to sublease, relet or take over a lease near ${e(name)}</a>, or ` : "Need to leave a lease? "}start in the <a href="sublease-war-room.html?market=${encodeURIComponent(m.id)}">Sublease War Room</a>. Looking for money for school? Browse our <a href="scholarships.html">scholarship directory</a>.</p><h3>Common questions about housing near ${e(name)}</h3><div class="faq-list">${marketFaq(m).map(([q, a]) => `<details><summary>${e(q)}</summary><p>${e(a)}</p></details>`).join("")}</div>${related.length ? `<h3>More student housing in ${e(st)}</h3><ul class="link-grid">${related.map((x) => `<li><a href="${e(x.file)}">Student housing near ${e(seoPrimary(x))}</a></li>`).join("")}</ul>` : ""}</section>`;
+};
+const marketLd = (m) => {
+  const items = m.properties.filter((p) => p.website).slice(0, 10);
+  return items.length ? [{ "@type": "ItemList", name: `Student housing near ${seoPrimary(m)}`, itemListElement: items.map((p, i) => ({ "@type": "ListItem", position: i + 1, name: p.name, url: p.website })) }] : [];
+};
 const marketPageBody = (m) => {
   const picks = m.properties.filter((p) => p.pick).sort((a, b) => a.pick - b.pick).slice(0, 3);
   const feed = m.properties
@@ -404,6 +428,7 @@ const marketPageBody = (m) => {
     picksHtml +
     feedHtml +
     moreHtml +
+    localSection(m) +
     faqs() +
     `<script type="module" src="assets/sublease.js"></script>` +
     `<section class="wrap"><div class="callout"><h2>Need help closer to your campus?</h2><p>Your school’s housing office may have rental guidance, emergency support, and off-campus listings.</p><div class="cta-row"><a class="btn btn-primary" href="school-resources.html?school=${encodeURIComponent(m.school)}&topic=housing">Find campus housing resources</a><a class="btn btn-ghost" href="index.html#organizations">Suggest a correction or property</a></div></div></section>`;
@@ -528,6 +553,7 @@ for (const m of markets)
     `Student Housing Near ${seoPrimary(m)}: Apartments, Subleases & Rentals`,
     `Student housing near ${m.school} in ${m.place}: apartments, subleases, lease takeovers, top picks and how to leave your lease.`,
     marketPageBody(m),
+    { faq: marketFaq(m), extraLd: marketLd(m) },
   );
 // Template for markets that students add. The Worker fills in the tokens.
 {
