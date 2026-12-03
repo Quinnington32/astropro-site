@@ -399,7 +399,7 @@ const marketPageBody = (m) => {
   const body =
     `<div class="tape-row tape-top"><a class="tape-btn" href="sublease-war-room.html?market=${encodeURIComponent(m.id)}"><span>Moving out early? Enter the Sublease War Room</span></a></div>` +
     `<div class="wrap breadcrumb"><a href="housing.html">← All housing markets</a></div>` +
-    hero(m.place, `Explore housing options near ${m.school}.`, "", "Off-campus housing") +
+    hero(`Student housing near ${seoPrimary(m)}`, `${m.place}: apartments, subleases and lease takeovers near ${m.school}.`, "", "Off-campus housing") +
     `<section class="wrap"><p class="notice">${e(m.description)} Check eligibility, commute, and availability directly with each property.</p></section>` +
     picksHtml +
     feedHtml +
@@ -525,8 +525,8 @@ emit("sublease-guides.html", "Sublease, relet and lease takeover guides for stud
 for (const m of markets)
   emit(
     m.file,
-    `Housing near ${seoPrimary(m)}: Rentals, Subleases & Lease Takeovers`,
-    `Apartments, subleases, relets and lease takeovers near ${m.school} in ${m.place}. Student listings, nearby properties, and how to get out of your lease.`,
+    `Student Housing Near ${seoPrimary(m)}: Apartments, Subleases & Rentals`,
+    `Student housing near ${m.school} in ${m.place}: apartments, subleases, lease takeovers, top picks and how to leave your lease.`,
     marketPageBody(m),
   );
 // Template for markets that students add. The Worker fills in the tokens.
