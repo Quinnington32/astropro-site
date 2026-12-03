@@ -1005,7 +1005,7 @@ export async function runSubleaseJobs(env, h) {
   if (stalled.length) {
     for (const r of stalled) {
       await env.DB.prepare("UPDATE sublease_intents SET owner_alerted=1 WHERE code=?").bind(r.code).run().catch(() => null);
-      await sendStudent(h, r.email, "Still need help subleasing?", ["You started checkout for the Sublease War Room but didn't finish.", "When you're ready, pick up where you left off. Your listing goes in front of thousands of students and we give you the ready-to-post ads and every place to post."], "Back to the Sublease War Room", site + "/sublease-war-room.html?code=" + r.code + "#start");
+      await sendStudent(h, r.email, "You started your payment. Pick up where you left off", ["We saw you started checkout for the Sublease War Room but never finished.", "It's $39, one time. That's a lot less than another month of rent on a place you're not living in.", "Once you pay and fill out your listing, it goes live and we share it from our main page to the Facebook groups in your market."], "Finish my Sublease War Room", site + "/sublease-war-room.html?code=" + r.code + "#start");
     }
     await h.notify?.("Checkout started, no payment recorded (" + stalled.length + ")", "These people entered their email and clicked Pay, but no payment has been recorded after 30 minutes:\n\n" + (await Promise.all(stalled.map(async (r) => r.email + "  (code " + r.code + ")\nIf they paid, tap to unlock and email them: " + (await unlockUrl(env, r.code))))).join("\n\n") + "\n\nIf any of them paid in PayPal (item number = the code), the payment notification may have failed. Tap the link under their name to unlock the form and email them.");
   }
