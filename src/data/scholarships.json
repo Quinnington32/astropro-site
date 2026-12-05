@@ -1,27 +1,5 @@
 [
   {
-    "id": "scholarships-ron-brown-scholar-program",
-    "name": "Ron Brown Scholar Program",
-    "category": "leadership",
-    "categoryLabel": "Leadership & service",
-    "amount": "$40,000 over four years",
-    "description": "For Black/African American high school seniors who are U.S. citizens or permanent residents and demonstrate academic achievement, leadership, service and financial need. Awards total $40,000 over four years; essays and recommendations are required.",
-    "deadlineLabel": "December 1, 2026 (recommendation deadline December 15)",
-    "url": "https://ronbrown.org/ron-brown-scholarship/",
-    "status": "open",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "Dec 1, 2026",
-    "deadline": "2026-12-01",
-    "source": "https://ronbrown.org/ron-brown-scholarship/",
-    "verifiedFields": [
-      "description",
-      "deadline",
-      "deadlineLabel",
-      "amount",
-      "status"
-    ]
-  },
-  {
     "id": "scholarships-horatio-alger-national-scholarship",
     "name": "Horatio Alger National Scholarship",
     "category": "leadership",
@@ -63,50 +41,6 @@
       "eligibility",
       "deadline",
       "deadline_label"
-    ]
-  },
-  {
-    "id": "scholarships-mensa-foundation-u-s-scholarship",
-    "name": "Mensa Foundation U.S. Scholarship",
-    "category": "essay",
-    "categoryLabel": "Essay-based",
-    "amount": "$2,000",
-    "description": "Enrolled in a degree program at an accredited U.S. institution. Requires an essay of up to 550 words on career goals.",
-    "deadlineLabel": "November 15, 2026",
-    "url": "https://www.mensafoundation.org/what-we-do/scholarships/",
-    "status": "check-sponsor",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "11/15/26",
-    "deadline": "2026-11-15",
-    "opens": null,
-    "state": null,
-    "source": "https://www.mensafoundation.org/what-we-do/scholarships/",
-    "verifiedFields": [
-      "category",
-      "essay_required",
-      "deadline"
-    ]
-  },
-  {
-    "id": "scholarships-space-to-succeed-scholarship",
-    "name": "Space to Succeed Scholarship",
-    "category": "leadership",
-    "categoryLabel": "Leadership & service",
-    "amount": "$5,000",
-    "description": "For legal U.S. residents age 18+ attending an accredited U.S. college or university. Submit a 500–800 word essay about community involvement, plus required photos and enrollment documentation; three awards in this cycle.",
-    "deadlineLabel": "November 30, 2026, 11:59 p.m. Central",
-    "url": "https://thestoragecenter.com/self-storage/scholarship/",
-    "status": "open",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "11/30/26",
-    "deadline": "2026-11-30",
-    "source": "https://thestoragecenter.com/self-storage/scholarship/",
-    "verifiedFields": [
-      "amount",
-      "description",
-      "deadline",
-      "deadlineLabel",
-      "status"
     ]
   },
   {
@@ -420,30 +354,6 @@
     ]
   },
   {
-    "id": "scholarships-hagan-scholarship-foundation-scholarship",
-    "name": "Hagan Scholarship",
-    "category": "need-based",
-    "categoryLabel": "Need-based",
-    "amount": "Up to $7,500 per semester",
-    "description": "A renewable scholarship with funding determined by educational costs and other aid, plus required workshops and student responsibilities. Review the sponsor’s current academic, income, enrollment and work requirements before applying.",
-    "deadlineLabel": "December 1, 2026 (for the 2027-2028 academic year)",
-    "url": "https://haganscholarships.org/",
-    "status": "open",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "Varies — check site",
-    "deadline": "2026-12-01",
-    "source": "https://haganscholarships.org/description/",
-    "verifiedFields": [
-      "name",
-      "amount",
-      "description",
-      "url",
-      "deadline",
-      "deadlineLabel",
-      "status"
-    ]
-  },
-  {
     "id": "scholarships-children-of-fallen-patriots-foundation-scholarship",
     "name": "Children of Fallen Patriots Foundation Scholarship",
     "category": "need-based",
@@ -560,28 +470,6 @@
     ]
   },
   {
-    "id": "scholarships-soroptimist-live-your-dream-award",
-    "name": "Soroptimist Live Your Dream Award",
-    "category": "need-based",
-    "categoryLabel": "Need-based",
-    "amount": "Up to $16,000 across award levels",
-    "description": "Women with financial need providing primary financial support for themselves AND dependents, enrolled or accepted into undergraduate or vocational training; additional country and prior-award restrictions apply.",
-    "deadlineLabel": "November 15 (annual; confirm current cycle)",
-    "url": "https://www.soroptimist.org/our-work/live-your-dream-awards/apply-for-the-live-your-dream-awards.html",
-    "status": "open",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "Typically November",
-    "deadline": "2026-11-15",
-    "opens": null,
-    "state": null,
-    "source": "https://www.soroptimist.org/our-work/live-your-dream-awards/apply-for-the-live-your-dream-awards.html",
-    "verifiedFields": [
-      "amount",
-      "deadline_label",
-      "eligibility"
-    ]
-  },
-  {
     "id": "scholarships-taco-bell-foundation-live-ma-s-scholarship",
     "name": "Taco Bell Foundation Live Más Scholarship",
     "category": "leadership",
@@ -653,27 +541,6 @@
     ]
   },
   {
-    "id": "scholarships-national-honor-society-scholarship",
-    "name": "National Honor Society Scholarship",
-    "category": "leadership",
-    "categoryLabel": "Leadership & service",
-    "amount": "Varies",
-    "description": "Active National Honor Society members who are high school seniors demonstrating leadership, service and scholarship, planning to attend college.",
-    "deadlineLabel": "November 20, 2026, 5 p.m. ET",
-    "url": "https://www.nationalhonorsociety.org/the-nhs-scholarship/",
-    "status": "check-sponsor",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "Varies — check site",
-    "deadline": "2026-11-20",
-    "opens": null,
-    "state": null,
-    "source": "https://www.nationalhonorsociety.org/the-nhs-scholarship/",
-    "verifiedFields": [
-      "deadline",
-      "deadline_label"
-    ]
-  },
-  {
     "id": "scholarships-boys-girls-clubs-of-america-national-youth-of-the-year",
     "name": "Boys & Girls Clubs Youth of the Year Scholarships",
     "category": "leadership",
@@ -692,29 +559,6 @@
       "description",
       "amount",
       "url",
-      "deadline",
-      "deadlineLabel",
-      "status"
-    ]
-  },
-  {
-    "id": "scholarships-sallie-mae-no-essay-scholarship",
-    "name": "Sallie$2,000 No Essay Scholarship",
-    "category": "no-essay",
-    "categoryLabel": "No essay",
-    "amount": "$2,000 monthly drawing",
-    "description": "For legal residents of the 50 U.S. states, D.C. or U.S. territories age 16+ who meet the specified college-student, high-school-junior/senior or parent eligibility. Monthly sweepstakes; no essay required. Review official rules before entering.",
-    "deadlineLabel": "Monthly; next deadline November 30, 2026, then December 31, 2026",
-    "url": "https://www.sallie.com/scholarships/no-essay",
-    "status": "check-sponsor",
-    "verifiedAt": "2026-10-31",
-    "legacyDeadline": "Monthly drawings",
-    "deadline": "2026-11-30",
-    "source": "https://www.sallie.com/scholarships/no-essay",
-    "verifiedFields": [
-      "name",
-      "amount",
-      "description",
       "deadline",
       "deadlineLabel",
       "status"
@@ -1061,28 +905,6 @@
     ]
   },
   {
-    "id": "scholarships-ptk-all-usa-academic-team-scholarship",
-    "name": "Phi Theta Kappa All-USA Academic Team Scholarship",
-    "category": "merit",
-    "categoryLabel": "Merit",
-    "amount": "Up to $3,000",
-    "description": "For Phi Theta Kappa community-college members pursuing an associate degree: at least 6 semester credit-hours of college-level coursework, 36+ semester credits completed by December, a minimum 3.50 GPA on coursework from the last 5 years, no prior All-USA or Coca-Cola Academic Team nomination, and a disciplinary record free of suspension or probation. For transfer and workforce students; by college nomination only (not a direct individual application).",
-    "deadlineLabel": "December 1, 2026 (part of PTK's broader scholarship-application group)",
-    "url": "https://www.ptk.org/scholarships/apply-now/",
-    "status": "open",
-    "verifiedAt": "2026-11-06",
-    "legacyDeadline": "Dec 1 (annual)",
-    "deadline": "2026-12-01",
-    "opens": null,
-    "state": null,
-    "source": "https://www.ptk.org/scholarships/apply-now/",
-    "verifiedFields": [
-      "deadline",
-      "amount",
-      "eligibility"
-    ]
-  },
-  {
     "id": "scholarships-peo-program-for-continuing-education",
     "name": "P.E.O. Program for Continuing Education (PCE)",
     "category": "need-based",
@@ -1120,29 +942,6 @@
     "state": null,
     "source": "https://www.coolidgefoundation.org/front-page/coolidge-scholars-program/",
     "verifiedFields": [
-      "amount",
-      "eligibility"
-    ]
-  },
-  {
-    "id": "scholarships-tmcf-lowes-gap-scholarship",
-    "name": "TMCF Lowe's Gap Scholarship",
-    "category": "major",
-    "categoryLabel": "Major-specific",
-    "amount": "Up to $5,000 for the academic year (25 scholars)",
-    "description": "For full-time undergraduates at a Thurgood Marshall College Fund (TMCF) member school (public HBCUs and predominantly Black institutions) majoring in business or a STEM field, with a cumulative GPA of 3.00 or higher and demonstrated financial need. U.S. citizens or legal permanent residents only; funds cover verifiable tuition and standard fees.",
-    "deadlineLabel": "December 1, 2026, 11:59 p.m. ET (application opens June 1, 2026)",
-    "url": "https://tmcf.org/open-scholarships/2026-2027-tmcf-lowes-gap-scholarship/",
-    "status": "open",
-    "verifiedAt": "2026-11-06",
-    "legacyDeadline": "Dec 1, 2026",
-    "deadline": "2026-12-01",
-    "opens": "2026-06-01",
-    "state": null,
-    "source": "https://tmcf.org/open-scholarships/2026-2027-tmcf-lowes-gap-scholarship/",
-    "verifiedFields": [
-      "deadline",
-      "opens",
       "amount",
       "eligibility"
     ]
@@ -1366,28 +1165,6 @@
     ]
   },
   {
-    "id": "scholarships-bold-be-bold-no-essay-scholarship",
-    "name": "Bold.org \"Be Bold\" No-Essay Scholarship",
-    "category": "no-essay",
-    "categoryLabel": "No essay",
-    "amount": "$25,000",
-    "description": "Open to all students — high school, undergraduate, or graduate level — regardless of state, field of study, or GPA. No essay is required; the winner is chosen for the \"boldest\" Bold.org profile, reflecting earnestness, determination, and momentum rather than academic accomplishment alone. Applying earlier in the cycle improves the odds of winning.",
-    "deadlineLabel": "November 30, 2026 (recurring monthly-style cycle; winner announced December 1, 2026)",
-    "url": "https://www.bold.org/scholarships/the-be-bold-no-essay-scholarship",
-    "status": "open",
-    "verifiedAt": "2026-11-06",
-    "legacyDeadline": "Nov 30, 2026",
-    "deadline": "2026-11-30",
-    "opens": null,
-    "state": null,
-    "source": "https://www.bold.org/scholarships/the-be-bold-no-essay-scholarship",
-    "verifiedFields": [
-      "deadline",
-      "amount",
-      "eligibility"
-    ]
-  },
-  {
     "id": "scholarships-scholarshipowl-no-essay-scholarship",
     "name": "ScholarshipOwl No Essay Scholarship",
     "category": "no-essay",
@@ -1466,30 +1243,6 @@
     "deadline": "2026-12-22",
     "state": null,
     "source": "https://scholarshipamerica.org/scholarship/equitableexcellence/",
-    "verifiedFields": [
-      "description",
-      "deadline",
-      "deadlineLabel",
-      "amount",
-      "status"
-    ]
-  },
-  {
-    "id": "scholarships-smart-scholarship-for-service",
-    "name": "SMART Scholarship-for-Service Program",
-    "category": "major",
-    "categoryLabel": "Major-specific",
-    "amount": "Tuition and annual stipend (service commitment)",
-    "description": "Department of Defense program for STEM students who are citizens of the U.S., Australia, Canada, New Zealand or the U.K. Recipients accept a civilian employment commitment with the Department after graduation.",
-    "deadlineLabel": "December 4, 2026, 5:00 p.m. Eastern",
-    "url": "https://scholarshipamerica.org/scholarship/smart-scholarship-program/",
-    "status": "open",
-    "verifiedAt": "2026-11-15",
-    "legacyDeadline": "December 4, 2026, 5:00 p.m. Eastern",
-    "deadline": "2026-12-04",
-    "opens": "2026-08-01",
-    "state": null,
-    "source": "https://scholarshipamerica.org/scholarship/smart-scholarship-program/",
     "verifiedFields": [
       "description",
       "deadline",
@@ -1589,6 +1342,76 @@
       "deadline",
       "deadlineLabel",
       "amount",
+      "status"
+    ]
+  },
+  {
+    "id": "scholarships-lagrant-foundation-undergraduate-scholarship",
+    "name": "The LAGRANT Foundation Undergraduate Scholarship",
+    "category": "major",
+    "categoryLabel": "Major-specific",
+    "amount": "$2,500",
+    "description": "For full-time students at four-year U.S. schools with a 3.0 GPA, majoring in advertising, marketing or public relations. Open to U.S. citizens, permanent residents and DACA recipients. Includes a trip to Washington, D.C. in April 2027.",
+    "deadlineLabel": "February 15, 2027, 5:00 p.m. PST (apply by January 18 for 10 bonus points)",
+    "url": "https://lagrantfoundation.org/scholarship-application-process",
+    "status": "open",
+    "verifiedAt": "2026-12-05",
+    "legacyDeadline": "February 15, 2027, 5:00 p.m. PST (apply by January 18 for 10 bonus points)",
+    "deadline": "2027-02-15",
+    "state": null,
+    "source": "https://lagrantfoundation.org/scholarship-application-process",
+    "verifiedFields": [
+      "description",
+      "amount",
+      "deadline",
+      "deadlineLabel",
+      "status"
+    ]
+  },
+  {
+    "id": "scholarships-pride-foundation-scholarships",
+    "name": "Pride Foundation Scholarships",
+    "category": "need-based",
+    "categoryLabel": "Need-based",
+    "amount": "Varies by fund (60+ funds)",
+    "description": "For LGBTQ+ students who live in Alaska, Idaho, Montana, Oregon or Washington; you may study anywhere. U.S. citizenship is not required. One application covers many scholarship funds.",
+    "deadlineLabel": "January 8, 2027",
+    "url": "https://www.pridefoundation.org/scholarships/",
+    "status": "open",
+    "verifiedAt": "2026-12-05",
+    "legacyDeadline": "January 8, 2027",
+    "deadline": "2027-01-08",
+    "state": null,
+    "source": "https://www.pridefoundation.org/scholarships/",
+    "verifiedFields": [
+      "description",
+      "amount",
+      "deadline",
+      "deadlineLabel",
+      "status"
+    ],
+    "opens": "2026-10-11"
+  },
+  {
+    "id": "scholarships-goldwater-scholarship",
+    "name": "Barry Goldwater Scholarship",
+    "category": "major",
+    "categoryLabel": "Major-specific",
+    "amount": "Up to $7,500 per year",
+    "description": "For college sophomores and juniors who plan research careers in natural science, math or engineering. You must be nominated through your campus, so contact your campus representative well before the national date.",
+    "deadlineLabel": "Nomination deadline: last Friday in January (January 29, 2027), 5:00 p.m. Central. Campus deadlines are earlier.",
+    "url": "https://goldwaterscholarship.gov/",
+    "status": "open",
+    "verifiedAt": "2026-12-05",
+    "legacyDeadline": "Nomination deadline: last Friday in January (January 29, 2027), 5:00 p.m. Central. Campus deadlines are earlier.",
+    "deadline": "2027-01-29",
+    "state": null,
+    "source": "https://goldwaterscholarship.gov/",
+    "verifiedFields": [
+      "description",
+      "amount",
+      "deadline",
+      "deadlineLabel",
       "status"
     ]
   }
