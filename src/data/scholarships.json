@@ -1369,30 +1369,6 @@
     ]
   },
   {
-    "id": "scholarships-pride-foundation-scholarships",
-    "name": "Pride Foundation Scholarships",
-    "category": "need-based",
-    "categoryLabel": "Need-based",
-    "amount": "Varies by fund (60+ funds)",
-    "description": "For LGBTQ+ students who live in Alaska, Idaho, Montana, Oregon or Washington; you may study anywhere. U.S. citizenship is not required. One application covers many scholarship funds.",
-    "deadlineLabel": "January 8, 2027",
-    "url": "https://www.pridefoundation.org/scholarships/",
-    "status": "open",
-    "verifiedAt": "2026-12-05",
-    "legacyDeadline": "January 8, 2027",
-    "deadline": "2027-01-08",
-    "state": null,
-    "source": "https://www.pridefoundation.org/scholarships/",
-    "verifiedFields": [
-      "description",
-      "amount",
-      "deadline",
-      "deadlineLabel",
-      "status"
-    ],
-    "opens": "2026-10-11"
-  },
-  {
     "id": "scholarships-goldwater-scholarship",
     "name": "Barry Goldwater Scholarship",
     "category": "major",
@@ -1414,5 +1390,53 @@
       "deadlineLabel",
       "status"
     ]
+  },
+  {
+    "id": "scholarships-apia-scholarship",
+    "name": "APIA Scholars Scholarship",
+    "category": "need-based",
+    "categoryLabel": "Need-based",
+    "amount": "$2,500 to $20,000",
+    "description": "For undergraduate students at accredited U.S. colleges, including graduating high school seniors, who are U.S. citizens, nationals or permanent residents (or eligible Pacific Island citizens). The application has one essay and no recommendation letters. Students pursuing a second bachelor's or a graduate degree are not eligible.",
+    "deadlineLabel": "January 15, 2027, 11:59 p.m. Eastern",
+    "url": "https://apiascholars.org/scholarship/",
+    "status": "open",
+    "verifiedAt": "2026-12-05",
+    "legacyDeadline": "January 15, 2027, 11:59 p.m. Eastern",
+    "deadline": "2027-01-15",
+    "state": null,
+    "source": "https://apiascholars.org/scholarship/",
+    "verifiedFields": [
+      "description",
+      "amount",
+      "deadline",
+      "deadlineLabel",
+      "status"
+    ],
+    "opens": "2026-11-15"
+  },
+  {
+    "id": "scholarships-amazon-future-engineer-scholarship",
+    "name": "Amazon Future Engineer Scholarship",
+    "category": "major",
+    "categoryLabel": "Major-specific",
+    "amount": "Up to $40,000 over four years",
+    "description": "For high school seniors headed into computer science or a related field, on a Software Development Engineering or Automation Engineering track. Winners are chosen by need and also get an Amazon internship opportunity. Teacher recommendation due January 8, finalist assessment at the end of January.",
+    "deadlineLabel": "January 5, 2027, 3:00 p.m. Central",
+    "url": "https://www.amazonfutureengineer.com/scholarships",
+    "status": "open",
+    "verifiedAt": "2026-12-05",
+    "legacyDeadline": "January 5, 2027, 3:00 p.m. Central",
+    "deadline": "2027-01-05",
+    "state": null,
+    "source": "https://www.amazonfutureengineer.com/scholarships",
+    "verifiedFields": [
+      "description",
+      "amount",
+      "deadline",
+      "deadlineLabel",
+      "status"
+    ],
+    "opens": "2026-11-03"
   }
 ]
