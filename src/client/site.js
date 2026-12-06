@@ -1053,3 +1053,5 @@ window.addEventListener("hashchange", () => {
   if (location.hash === "#organizations" && suggestion?.tagName === "DETAILS")
     suggestion.open = true;
 });
+
+if (document.body.dataset.page === "financial-aid") import("./aid-room.js").catch(() => {});

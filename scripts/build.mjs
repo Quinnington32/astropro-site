@@ -597,7 +597,7 @@ for (const slug of guides) {
     ],
     "financial-aid": [
       "Make sense of financial aid.",
-      "Start with the FAFSA, understand your options, and find official help.",
+      "A step-by-step path through the FAFSA, with checklists, deadlines and an award letter comparison.",
     ],
     "money-basics": [
       "A little more money confidence.",
@@ -672,12 +672,14 @@ for (const slug of guides) {
       "Mentorship",
     ],
     "financial-aid": [
-      "FAFSA",
+      "Start here",
+      "Six steps",
+      "Documents",
       "Deadlines",
-      "Work-study",
-      "College costs",
-      "State grants",
-      "Your checklist",
+      "Award letters",
+      "Official tools",
+      "Work-study & state",
+      "Avoid mistakes",
     ],
     "money-basics": ["Aid refunds", "Budgeting", "Taxes", "Banking", "Earning"],
     textbooks: ["Book finder", "Free books", "Rent or buy used", "Saving tips", "More products"],
@@ -1089,6 +1091,7 @@ await cp("src/client/private-session.js", "dist/assets/private-session.js");
 await cp("src/client/sublease.js", "dist/assets/sublease.js");
 await cp("src/client/war-room-app.js", "dist/assets/war-room-app.js");
 await cp("src/client/war-room-data.js", "dist/assets/war-room-data.js");
+await cp("src/client/aid-room.js", "dist/assets/aid-room.js");
 const catalog = [
   ...scholarships.map((x) => ({
     ...x,
