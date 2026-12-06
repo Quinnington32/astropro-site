@@ -1,7 +1,7 @@
 const KEY = "aid-room-v1";
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
-let state = { who: "", first: "", checked: {}, rows: null, cmp: [{}, {}, {}] };
+let state = { who: "", first: "", checked: {}, rows: null, cmp: [{}, {}, {}], ws: {}, big: false };
 try {
   const saved = JSON.parse(localStorage.getItem(KEY) || "null");
   if (saved && typeof saved === "object") state = { ...state, ...saved };
@@ -23,7 +23,7 @@ const picker = $("[data-aid-picker]");
 const result = $("[data-aid-result]");
 const WHO = {
   dependent:
-    "You and one parent contributor each need your own FSA ID, and both of you sign. Send your parent an invite once you start the form.",
+    "You and the parent who also signs each need your own FSA ID, and both of you sign. Send your parent an invite once you start the form.",
   independent:
     "You file on your own. If you're married, your spouse may need to contribute too.",
   unsure:
@@ -68,6 +68,7 @@ function renderResult() {
 function applyWho() {
   const parent = $('[data-group="parent"]');
   if (parent) parent.hidden = state.who === "independent";
+  $$("[data-for-parent]").forEach((el) => (el.hidden = state.who === "independent"));
   updateProgress();
 }
 $$('input[name="aid-who"]').forEach((i) => {
@@ -122,13 +123,63 @@ $("[data-aid-reset]")?.addEventListener("click", () => {
   save();
   updateProgress();
 });
-$("[data-aid-print]")?.addEventListener("click", () => {
-  document.body.classList.add("aid-printing");
+const printOnly = (cls) => {
+  document.body.classList.add(cls);
   window.print();
-});
+};
+$("[data-aid-print]")?.addEventListener("click", () => printOnly("aid-printing"));
+$("[data-aid-ws-print]")?.addEventListener("click", () => printOnly("aid-printing-ws"));
 window.addEventListener("afterprint", () =>
-  document.body.classList.remove("aid-printing"),
+  document.body.classList.remove("aid-printing", "aid-printing-ws"),
 );
+
+/* ---- Bigger text ---- */
+const bigBtn = $("[data-aid-big]");
+function applyBig() {
+  document.documentElement.classList.toggle("aid-big", !!state.big);
+  if (bigBtn) {
+    bigBtn.setAttribute("aria-pressed", String(!!state.big));
+    bigBtn.textContent = state.big ? "Normal text" : "Bigger text";
+  }
+}
+bigBtn?.addEventListener("click", () => {
+  state.big = !state.big;
+  save();
+  applyBig();
+});
+applyBig();
+
+/* ---- Worksheet ---- */
+const wsFields = $$("[data-ws]");
+const wsNote = $("[data-aid-ws-note]");
+wsFields.forEach((f) => {
+  if (state.ws[f.dataset.ws] != null) f.value = state.ws[f.dataset.ws];
+  f.addEventListener("input", () => {
+    state.ws[f.dataset.ws] = f.value;
+    save();
+  });
+});
+$("[data-aid-ws-clear]")?.addEventListener("click", () => {
+  state.ws = {};
+  wsFields.forEach((f) => (f.value = ""));
+  save();
+  if (wsNote) wsNote.textContent = "Worksheet cleared.";
+});
+$("[data-aid-ws-copy]")?.addEventListener("click", async () => {
+  const lines = ["My FAFSA worksheet", ""];
+  wsFields.forEach((f) => {
+    if (f.closest("[hidden]") || !f.value.trim()) return;
+    const label = $(`label[for="${f.id}"]`)?.textContent || f.dataset.ws;
+    lines.push(`${label}: ${f.value.trim().replace(/\n/g, ", ")}`);
+  });
+  const text = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(text);
+    if (wsNote) wsNote.textContent = "Copied. Paste it into a note or message to yourself.";
+  } catch {
+    if (wsNote) wsNote.textContent = "Couldn't copy. Use Print instead.";
+  }
+});
 
 /* ---- Deadline tracker ---- */
 const rowsEl = $("[data-aid-rows]");

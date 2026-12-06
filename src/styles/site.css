@@ -4526,3 +4526,166 @@ html, body { overflow-x: clip; }
     flex: 1 1 100%;
   }
 }
+
+/* ---- FAFSA Work Room: simpler, bigger, friendlier ---- */
+body[data-page="financial-aid"] .guide-nav {
+  display: none;
+}
+html.aid-big {
+  font-size: 118%;
+}
+.aid-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+  margin-top: 26px;
+}
+.aid-path {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 84px;
+  padding: 16px 18px;
+  background: #fff;
+  border: 2px solid var(--line);
+  border-radius: 18px;
+  color: var(--ink);
+  text-decoration: none;
+}
+.aid-path:hover,
+.aid-path:focus-visible {
+  border-color: #e77b25;
+}
+.aid-path-num {
+  flex: none;
+  display: grid;
+  place-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 14px;
+  background: #e77b25;
+  color: #172447;
+  font-family: Sora, system-ui, sans-serif;
+  font-weight: 800;
+  font-size: 1.15rem;
+}
+.aid-path span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.aid-path strong {
+  font-family: Sora, system-ui, sans-serif;
+  font-size: 1.05rem;
+  line-height: 1.3;
+}
+.aid-path small {
+  color: var(--ink-soft);
+  font-size: 0.86rem;
+}
+.aid-help {
+  margin-top: 16px;
+  font-size: 0.95rem;
+}
+.aid-help a {
+  font-weight: 700;
+  color: #172447;
+  white-space: nowrap;
+}
+.aid-safe {
+  margin-bottom: 20px;
+  padding: 16px 18px;
+  background: #fff7ef;
+  border: 1px solid #f0c9a4;
+  border-radius: 14px;
+  font-size: 0.92rem;
+  line-height: 1.65;
+}
+.aid-ws {
+  display: grid;
+  gap: 18px;
+}
+.aid-ws fieldset {
+  display: grid;
+  gap: 14px;
+  margin: 0;
+  padding: 22px;
+  min-width: 0;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+}
+.aid-ws fieldset[hidden],
+.aid-field[hidden] {
+  display: none;
+}
+.aid-ws legend {
+  padding: 0 8px;
+  font-family: Sora, system-ui, sans-serif;
+  font-weight: 600;
+  font-size: 1.05rem;
+}
+.aid-field label {
+  font-size: 0.95rem;
+  font-weight: 600;
+  margin-bottom: 8px;
+}
+.aid-field input,
+.aid-field select,
+.aid-field textarea {
+  min-height: 52px;
+  font-size: 1.05rem;
+}
+.aid-field small {
+  display: block;
+  margin-top: 6px;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+}
+.aid-fold {
+  margin-top: 6px;
+}
+.aid-fold > summary {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  font-size: 1rem;
+}
+.aid-fold[open] > summary {
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 18px;
+}
+.aid-fold > .aid-grid-two,
+.aid-fold > .aid-terms {
+  padding: 0 18px 18px;
+}
+.aid-actions .btn,
+.aid-hero-cta .btn {
+  min-height: 52px;
+  font-size: 0.95rem;
+}
+@media (max-width: 860px) {
+  .aid-paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .aid-ws fieldset {
+    padding: 16px;
+  }
+  .aid-fold > .aid-grid-two,
+  .aid-fold > .aid-terms {
+    padding: 0 12px 14px;
+  }
+}
+@media print {
+  body.aid-printing-ws .site-header,
+  body.aid-printing-ws .site-footer,
+  body.aid-printing-ws .page-hero,
+  body.aid-printing-ws main > section:not(#worksheet),
+  body.aid-printing-ws .aid-actions,
+  body.aid-printing-ws .aid-safe {
+    display: none !important;
+  }
+  body.aid-printing-ws .aid-ws fieldset {
+    break-inside: avoid;
+    border: 1px solid #999;
+  }
+}

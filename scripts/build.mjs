@@ -675,6 +675,7 @@ for (const slug of guides) {
       "Start here",
       "Six steps",
       "Documents",
+      "Worksheet",
       "Insider tips",
       "Deadlines",
       "Award letters",

@@ -7,6 +7,24 @@
       start, a checklist to gather what you need, and the tips we wish we knew
       when we applied.
     </p>
+    <div class="aid-paths" role="navigation" aria-label="Where are you in the process?">
+      <a class="aid-path" href="#start"
+        ><span class="aid-path-num">1</span
+        ><span><strong>I'm just starting</strong><small>See what to do first</small></span></a
+      >
+      <a class="aid-path" href="#documents"
+        ><span class="aid-path-num">2</span
+        ><span><strong>I'm gathering my papers</strong><small>Check off what you have</small></span></a
+      >
+      <a class="aid-path" href="#worksheet"
+        ><span class="aid-path-num">3</span
+        ><span><strong>I want to prep my answers</strong><small>Fill in a worksheet before you file</small></span></a
+      >
+      <a class="aid-path" href="#award-letters"
+        ><span class="aid-path-num">4</span
+        ><span><strong>I got my award letter</strong><small>Learn what it means</small></span></a
+      >
+    </div>
     <p class="aid-hero-cta">
       <a
         class="btn btn-primary"
@@ -15,7 +33,14 @@
         rel="noopener noreferrer"
         >Start your FAFSA now</a
       >
-      <a class="btn btn-ghost" href="#documents">Get my checklist</a>
+      <button class="btn btn-ghost" type="button" data-aid-big aria-pressed="false">
+        Bigger text
+      </button>
+    </p>
+    <p class="aid-help">
+      Want to talk to a person? Call the free Federal Student Aid helpline:
+      <a href="tel:18004333243">1-800-433-3243</a>. You can also ask your
+      school's financial aid office.
     </p>
     <div class="note">
       <strong>The FAFSA is always free.</strong>
@@ -156,8 +181,8 @@
         <div>
           <h3>Review and sign</h3>
           <p>
-            Check names, dates and numbers before you submit. A parent
-            contributor has to finish and sign their own part too, or your form
+            Check names, dates and numbers before you submit. The
+            parent who also signs has to finish their own part too, or your form
             stays incomplete.
           </p>
         </div>
@@ -281,14 +306,14 @@
         </ul>
       </div>
       <div class="aid-list" data-group="parent">
-        <h3>For a parent or other contributor</h3>
+        <h3>For the parent who also signs</h3>
         <ul>
           <li>
             <label
               ><input type="checkbox" data-item="fsa-parent" />
               <span
                 ><strong>Their own StudentAid.gov account and FSA ID</strong>
-                <small>Every person who contributes needs their own. You can send them an invite by text or email.</small></span
+                <small>Every person who signs needs their own. You can send them an invite by text or email.</small></span
               ></label
             >
           </li>
@@ -381,13 +406,71 @@
   </div>
 </section>
 
+<section id="worksheet">
+  <div class="wrap">
+    <div class="section-head">
+      <span class="kicker-sm">Prep your answers</span>
+      <h2>Your FAFSA worksheet</h2>
+      <p>
+        Fill this in before you start the real form. Then keep it open and copy
+        your answers over. About 10 minutes.
+      </p>
+    </div>
+    <div class="aid-safe" role="note">
+      <strong>Never type these here:</strong> your Social Security number, FSA
+      ID, passwords, or bank account numbers. Your answers stay on this device.
+      We never see them.
+    </div>
+    <form class="aid-ws" data-aid-ws onsubmit="return false" autocomplete="off">
+      <fieldset>
+        <legend>About you</legend>
+        <div class="aid-field"><label for="ws-first">Your legal first name</label><input id="ws-first" data-ws="first" type="text" /></div>
+        <div class="aid-field"><label for="ws-last">Your legal last name</label><input id="ws-last" data-ws="last" type="text" /></div>
+        <div class="aid-field"><label for="ws-dob">Your date of birth</label><input id="ws-dob" data-ws="dob" type="date" /></div>
+        <div class="aid-field"><label for="ws-email">An email you check every day</label><input id="ws-email" data-ws="email" type="email" inputmode="email" /><small>Schools will write to you here.</small></div>
+      </fieldset>
+      <fieldset data-for-parent>
+        <legend>The parent who also signs</legend>
+        <div class="aid-field"><label for="ws-parent">Their name</label><input id="ws-parent" data-ws="parent" type="text" /></div>
+        <div class="aid-field"><label for="ws-parent-email">Their email</label><input id="ws-parent-email" data-ws="parentEmail" type="email" inputmode="email" /><small>You'll invite them from the FAFSA.</small></div>
+      </fieldset>
+      <fieldset>
+        <legend>Your schools</legend>
+        <div class="aid-field"><label for="ws-schools">Schools you're applying to</label><textarea id="ws-schools" data-ws="schools" rows="5" placeholder="One school on each line"></textarea><small>You can list up to 20. Add them all.</small></div>
+      </fieldset>
+      <fieldset>
+        <legend>Money and taxes</legend>
+        <div class="aid-field"><label for="ws-taxes">Did you (and your parent) file 2025 taxes?</label><select id="ws-taxes" data-ws="taxes"><option value="">Choose one</option><option>Yes</option><option>No</option><option>Not sure</option></select></div>
+        <div class="aid-field"><label for="ws-bal-s">Your cash, savings and checking today</label><input id="ws-bal-s" data-ws="balS" type="number" inputmode="numeric" min="0" placeholder="A rounded dollar amount" /></div>
+        <div class="aid-field" data-for-parent><label for="ws-bal-p">Your parent's cash, savings and checking today</label><input id="ws-bal-p" data-ws="balP" type="number" inputmode="numeric" min="0" placeholder="A rounded dollar amount" /></div>
+        <div class="aid-field"><label for="ws-invest">Any investments, rental property or a family business?</label><select id="ws-invest" data-ws="invest"><option value="">Choose one</option><option>Yes</option><option>No</option><option>Not sure</option></select></div>
+      </fieldset>
+      <fieldset>
+        <legend>Your household</legend>
+        <div class="aid-field"><label for="ws-house">How many people live in your household?</label><input id="ws-house" data-ws="house" type="number" inputmode="numeric" min="1" /></div>
+        <div class="aid-field"><label for="ws-college">How many of them will be in college?</label><input id="ws-college" data-ws="college" type="number" inputmode="numeric" min="0" /></div>
+      </fieldset>
+      <fieldset>
+        <legend>Questions to ask</legend>
+        <div class="aid-field"><label for="ws-questions">Questions for the financial aid office</label><textarea id="ws-questions" data-ws="questions" rows="4" placeholder="Anything you're unsure about"></textarea></div>
+      </fieldset>
+    </form>
+    <div class="aid-actions">
+      <button class="btn btn-primary" type="button" data-aid-ws-print>Print my worksheet</button>
+      <button class="btn btn-ghost" type="button" data-aid-ws-copy>Copy my answers</button>
+      <button class="btn btn-ghost" type="button" data-aid-ws-clear>Clear worksheet</button>
+    </div>
+    <p class="aid-fine" data-aid-ws-note aria-live="polite"></p>
+  </div>
+</section>
+
 <section id="tips">
   <div class="wrap">
     <div class="section-head">
       <span class="kicker-sm">Insider tips</span>
       <h2>What we wish we knew when we applied</h2>
     </div>
-    <div class="aid-grid-two aid-tips">
+    <details class="accordion aid-fold"><summary>Show the 6 tips</summary><div class="aid-grid-two aid-tips">
       <div class="aid-card">
         <h3>The parent part is where it stalls</h3>
         <p>
@@ -431,7 +514,7 @@
         </p>
         <a class="link" href="scholarships.html">Browse scholarships →</a>
       </div>
-    </div>
+    </div></details>
   </div>
 </section>
 
@@ -493,7 +576,7 @@
         compare schools using what you'd really pay.
       </p>
     </div>
-    <div class="aid-terms">
+    <details class="accordion aid-fold"><summary>What do these words mean?</summary><div class="aid-terms">
       <div class="aid-term aid-free">
         <span class="aid-tag">Free money</span>
         <h3>Grants and scholarships</h3>
@@ -530,13 +613,13 @@
       </div>
       <div class="aid-term">
         <span class="aid-tag">The number that matters</span>
-        <h3>Net price</h3>
+        <h3>What you'd really pay (net price)</h3>
         <p>
           The cost of attendance minus grants and scholarships. Compare this,
           not the sticker price.
         </p>
       </div>
-    </div>
+    </div></details>
     <div class="aid-compare" data-aid-compare>
       <h3>Compare your offers</h3>
       <p class="aid-fine">
@@ -608,7 +691,7 @@
       <span class="kicker-sm">Official tools</span>
       <h2>Start here, not with a search engine</h2>
     </div>
-    <div class="aid-grid-two">
+    <details class="accordion aid-fold"><summary>Show the official tools</summary><div class="aid-grid-two">
       <div class="aid-card">
         <h3>FAFSA (Federal Student Aid)</h3>
         <p>
@@ -655,7 +738,7 @@
           >Open Loan Simulator →</a
         >
       </div>
-    </div>
+    </div></details>
   </div>
 </section>
 
@@ -665,7 +748,7 @@
       <span class="kicker-sm">Work-study and state aid</span>
       <h2>Two kinds of help people miss</h2>
     </div>
-    <div class="aid-grid-two">
+    <details class="accordion aid-fold"><summary>Learn about work-study and state grants</summary><div class="aid-grid-two">
       <div class="aid-card">
         <h3>Federal Work-Study</h3>
         <p>
@@ -691,7 +774,7 @@
           agency.
         </p>
       </div>
-    </div>
+    </div></details>
   </div>
 </section>
 
@@ -701,7 +784,7 @@
       <span class="kicker-sm">Avoid these</span>
       <h2>Common mistakes and scams</h2>
     </div>
-    <div class="aid-grid-two">
+    <details class="accordion aid-fold"><summary>Mistakes and scams to avoid</summary><div class="aid-grid-two">
       <div class="aid-card">
         <h3>Mistakes that cost students money</h3>
         <ul class="aid-bullets">
@@ -727,7 +810,7 @@
           financial aid office can walk you through it.
         </p>
       </div>
-    </div>
+    </div></details>
     <div class="faq-list aid-faq">
       <details class="accordion">
         <summary>Do I have to file every year?</summary>
