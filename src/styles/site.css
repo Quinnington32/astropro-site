@@ -4515,3 +4515,14 @@ html, body { overflow-x: clip; }
     break-inside: avoid;
   }
 }
+.aid-hero-cta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 22px;
+}
+@media (max-width: 860px) {
+  .aid-hero-cta .btn {
+    flex: 1 1 100%;
+  }
+}

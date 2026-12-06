@@ -596,8 +596,8 @@ for (const slug of guides) {
       "Resumes, interviews, and finding your direction. Start with what you need.",
     ],
     "financial-aid": [
-      "Make sense of financial aid.",
-      "A step-by-step path through the FAFSA, with checklists, deadlines and an award letter comparison.",
+      "Your FAFSA Work Room.",
+      "Everything you need to apply for the FAFSA, with checklists, deadlines and tips we wish we knew.",
     ],
     "money-basics": [
       "A little more money confidence.",
@@ -675,6 +675,7 @@ for (const slug of guides) {
       "Start here",
       "Six steps",
       "Documents",
+      "Insider tips",
       "Deadlines",
       "Award letters",
       "Official tools",
