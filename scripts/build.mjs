@@ -270,8 +270,9 @@ const marketCard = (m, i) =>
   `<a class="market-card" href="${m.file}" data-order="${i}" data-city="${e(m.place)}" data-state="${e(stateOf(m))}" data-search="${e((m.school + " " + m.place + " " + (stateNames[stateOf(m)] || "") + " " + m.description).toLowerCase())}"><h2>${e(m.place)}</h2><span class="school">${e(m.school)}</span><span class="link">${m.properties.some((p) => p.spotlight) ? "See available rentals" : "Explore this market"} →</span></a>`;
 const hubSlug = (st) => (stateNames[st] || st).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const stateFile = (st) => `student-housing-${hubSlug(st)}.html`;
+const _cityCount = markets.reduce((a, x) => ((a[x.place.split(",")[0]] = (a[x.place.split(",")[0]] || 0) + 1), a), {});
 const marketTitle = (m) => {
-  const city = m.place.split(",")[0];
+  const city = _cityCount[m.place.split(",")[0]] > 1 ? m.place : m.place.split(",")[0];
   const generic = /^Colleges and universities near/.test(m.school);
   const t = generic ? `${city} Student Housing: Apartments & Subleases` : `${city} Student Housing Near ${seoPrimary(m)}: Apartments & Subleases`;
   return t.length > 68 ? `${city} Student Housing Near ${seoPrimary(m)}` : t;
@@ -281,8 +282,8 @@ const stateGroups = Object.entries(
 ).sort((a, b) => (stateNames[a[0]] || a[0]).localeCompare(stateNames[b[0]] || b[0]));
 emit(
   "index.html",
-  "AstroPro Student Resource Center",
-  "Find scholarships, student career programs, off-campus housing, discounts, and practical college support. Free to browse, with no account required.",
+  "AstroPro Student Resource Center: Scholarships, Student Housing & Sublease Help",
+  "Free scholarships, FAFSA help, off-campus student housing, and a fast way to sublease or get out of your apartment lease. No account required to browse.",
   home + `<section class="wrap prose" id="housing-by-state"><h2>Student housing by state</h2><p>Off-campus apartments, subleases and lease takeovers near ${markets.length} campuses. Pick your state to find your school.</p><ul class="link-grid">${stateGroups.map(([st, list]) => `<li><a href="${stateFile(st)}">${e(stateNames[st] || st)} <span>(${list.length})</span></a></li>`).join("")}</ul></section>`,
 );
 const stateJump = `<nav class="state-jump" aria-label="Jump to a state">${stateGroups.map(([st, list]) => `<a href="#state-${st}" data-jump="${st}">${e(st)}<span>${list.length}</span></a>`).join("")}</nav>`;
@@ -486,7 +487,8 @@ const seoSchoolPage = (m) => {
     `<section id="tips"><div class="wrap"><div class="section-head"><p class="eyebrow">Common questions</p><h2>Subleasing near ${e(name)}</h2></div><div class="faq-list">${faq.map(([q, a]) => `<details><summary>${e(q)}</summary><p>${e(a)}</p></details>`).join("")}</div></div></section>` +
     `<section class="wrap prose"><p class="source-note">General information, not legal advice. Lease and tenant rules vary by state and by property.</p></section>` +
     "";
-  emit(seoFile(m), `Sublease near ${name} (${m.place.split(",")[0]}): Student Listings`, `Find a sublease, relet or lease takeover near ${m.school} in ${m.place}, or get out of your lease early. Live student listings and a safe-sublease checklist.`, body, { faq });
+  const subTitle = (() => { const full = `${m.place} Sublease & Lease Takeover Near ${name}`; return full.length <= 68 ? full : `${m.place} Sublease & Lease Takeover for Students`; })();
+  emit(seoFile(m), subTitle, `Sublease or lease takeover near ${m.school} in ${m.place}? Find student subleases and relets, learn the local rules, or get out of your lease early with the Sublease War Room.`, body, { faq });
 };
 for (const m of seoMarkets) seoSchoolPage(m);
 emit(
@@ -966,8 +968,8 @@ const slSteps = [
 const tapeHero = (...a) => hero(...a).replace('<section class="page-hero"><div class="wrap">', '<section class="page-hero tape-page"><div class="wrap tape-page-in">');
 emit(
   "sublease-war-room.html",
-  "Sublease War Room",
-  "Stop paying rent on an empty apartment. We list your place, share it to every Facebook group in your city and email your landlord every week. One-time fee.",
+  "Sublease War Room: Get Out of Your Lease & Sublease Fast",
+  "Need out of your lease? The Sublease War Room lists your apartment, shares it to every Facebook group in your city and emails your landlord weekly. One-time fee.",
   hero(
     "Stop paying rent on an empty apartment.",
     "We list your place, share it to every Facebook group in your city, and email your landlord every week until someone takes it over. Built by former apartment managers. One-time fee.",
@@ -1187,7 +1189,7 @@ await writeFile(
   "dist/sitemap.xml",
   '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' +
     pages
-      .filter((x) => !x.noindex && x.file !== "saved.html")
+      .filter((x) => !x.noindex && x.file !== "saved.html" && !/^(sublease|housing)-athens-oh\.html$/.test(x.file))
       .map(
         (x) =>
           `<url><loc>${canonicalRoot + (x.file === "index.html" ? "" : x.file)}</loc><lastmod>${new Date().toISOString().slice(0, 10)}</lastmod></url>`,

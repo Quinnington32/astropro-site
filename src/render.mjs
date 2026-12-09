@@ -87,7 +87,8 @@ export function page({
   extraLd = [],
   crumbs = null,
 }) {
-  const url = canonicalRoot + (file === "index.html" ? "" : file);
+  const DUP_CANON = { "sublease-athens-oh.html": "sublease-athens.html", "housing-athens-oh.html": "housing-athens.html" };
+  const url = canonicalRoot + (file === "index.html" ? "" : DUP_CANON[file] || file);
   const ld = noindex
     ? ""
     : `<script type="application/ld+json">${JSON.stringify(
