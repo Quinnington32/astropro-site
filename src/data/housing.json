@@ -8462,7 +8462,22 @@
     "school": "University of Colorado Boulder",
     "place": "Boulder, CO",
     "description": "Students at University of Colorado Boulder rent apartments, houses and rooms in and around Boulder. Compare commute, lease dates and sublease or relet rules before you sign.",
-    "properties": []
+    "properties": [
+      {
+        "id": "housing-boulder-co-property-sterling-university-peaks",
+        "name": "Sterling University Peaks",
+        "website": "https://sterlingboulder.com/",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Sterling+University+Peaks%2C+Boulder%2C+CO",
+        "address": "2985 E Aurora Ave, Boulder, CO 80303",
+        "summary": "Student-focused apartments at 2985 E Aurora Ave that the official site describes as two blocks from the CU campus. Listed features include a pool, a hot tub, a gym, granite countertops and stainless steel appliances. Confirm floor plans, pricing, and availability with the property.",
+        "source": "https://sterlingboulder.com/",
+        "pick": 1,
+        "photo": "assets/housing/housing-boulder-co-property-sterling-university-peaks.jpg",
+        "photoAlt": "Sterling University Peaks in Boulder, CO, from the property's official website",
+        "photoApproved": true
+      }
+    ]
   },
   {
     "id": "housing-salt-lake-city-ut",
@@ -8582,7 +8597,36 @@
     "school": "Kent State University",
     "place": "Kent, OH",
     "description": "Students at Kent State University rent apartments, houses and rooms in and around Kent. Compare commute, lease dates and sublease or relet rules before you sign.",
-    "properties": []
+    "properties": [
+      {
+        "id": "housing-kent-oh-property-campus-pointe-kent",
+        "name": "Campus Pointe Kent",
+        "website": "https://www.campuspointekent.com/",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Campus+Pointe+Kent%2C+Kent%2C+OH",
+        "address": "1841 Ashton Ln, Kent, OH 44240",
+        "summary": "Furnished student apartments at 1841 Ashton Ln with 2-, 3- and 4-bedroom floor plans, each with a private bath per bedroom. The official site lists a pool, a fitness center and an on-site PARTA bus stop. Confirm floor plans, pricing, and availability with the property.",
+        "source": "https://www.campuspointekent.com/",
+        "pick": 1,
+        "photo": "assets/housing/housing-kent-oh-property-campus-pointe-kent.jpg",
+        "photoAlt": "Campus Pointe Kent in Kent, OH, from the property's official website",
+        "photoApproved": true
+      },
+      {
+        "id": "housing-kent-oh-property-345-flats",
+        "name": "345 Flats",
+        "website": "https://www.345flats.com/",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=345+Flats%2C+Kent%2C+OH",
+        "address": "345 S Depeyster St, Kent, OH 44240",
+        "summary": "Student apartments at 345 S Depeyster St in downtown Kent, with studio, 1-, 2- and 4-bedroom floor plans. The official site lists furnished units, in-suite washers and dryers, a covered parking garage and a 24-hour fitness center. Confirm floor plans, pricing, and availability with the property.",
+        "source": "https://www.345flats.com/",
+        "pick": 2,
+        "photo": "assets/housing/housing-kent-oh-property-345-flats.jpg",
+        "photoAlt": "345 Flats in Kent, OH, from the property's official website",
+        "photoApproved": true
+      }
+    ]
   },
   {
     "id": "housing-athens-oh",
