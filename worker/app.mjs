@@ -72,18 +72,20 @@ const listingFor = async (env, email) => {
 };
 
 const LIVE_DAYS = 60;
+const FREE_DAYS = 14;
 const subscribedFor = async (env, user) => {
   const sub = await env.DB.prepare("SELECT status,expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
   if (sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())) return true;
-  const l = await listingFor(env, user.email); // paid War Room owners keep access
-  return !!l && l.status !== "pending_payment";
+  return paidOwner(env, user.email); // paid War Room owners keep access
 };
+// A War Room owner paid on the website: their listing has a paid_at. Free app listings never do.
+const paidOwner = async (env, email) => !!email && !!(await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE owner_email=? AND paid_at IS NOT NULL AND status IN ('live','paused') AND (expires_at IS NULL OR expires_at > ?) LIMIT 1").bind(email, new Date().toISOString()).first().catch(() => null));
 const myListing = (env, user) => user.email ? env.DB.prepare("SELECT * FROM sublease_listings WHERE owner_email=? AND status IN ('live','paused','pending_payment') ORDER BY created_at DESC LIMIT 1").bind(user.email).first() : null;
 const listingOut = async (env, row) => {
   const d = JSON.parse(row.data_json);
   const photos = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.c || 0;
   const leads = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_leads WHERE listing_id=?").bind(row.id).first())?.c || 0;
-  return { id: row.id, status: row.status, market: row.market, marketName: row.market_name, ...d, photos, leads, views: row.views || 0, shares: row.shares || 0, expiresAt: row.expires_at, url: (env.SITE_URL || "https://astroprostudentresourcecenter.com") + "/sublease-listing.html#" + row.id };
+  return { id: row.id, status: row.status, market: row.market, marketName: row.market_name, ...d, photos, leads, views: row.views || 0, shares: row.shares || 0, expiresAt: row.expires_at, url: (env.SITE_URL || "https://astroprostudentresourcecenter.com") + "/sublease-listing.html?id=" + row.id };
 };
 
 export async function handleApp(request, env, path, h) {
@@ -133,23 +135,27 @@ export async function handleApp(request, env, path, h) {
 
 
     if (path === "/api/app/listing" && m === "GET") {
-      const row = await myListing(env, user);
+      let row = await myListing(env, user);
+      if (row && row.status === "live" && await subscribedFor(env, user)) {
+        const want = new Date(Date.parse(row.created_at) + LIVE_DAYS * 86400000).toISOString();
+        if (!row.expires_at || row.expires_at < want) { await env.DB.prepare("UPDATE sublease_listings SET expires_at=?, paid_at=COALESCE(paid_at,?) WHERE id=?").bind(want, new Date().toISOString(), row.id).run().catch(() => {}); row = await myListing(env, user); }
+      }
       return h.json({ listing: row ? await listingOut(env, row) : null });
     }
     if (path === "/api/app/listing" && m === "POST") {
-      if (!(await subscribedFor(env, user))) throw fail("Start your subscription to post.", 402);
       if (!user.email) throw fail("Add an email to your account so students can reach you.", 400);
       if (await myListing(env, user)) throw fail("You already have a listing. Update it instead.", 409);
       if (!(await h.quota(env.DB, "applisting:" + user.id + ":" + day, 4, Date.now() + 86400000))) throw fail("Too many listings today.", 429);
       const raw = await body();
       const { data, photos } = validateListing({ ...raw, ownerEmail: user.email });
       const id = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
-      const now = new Date().toISOString(), expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
+      const subscribed = await subscribedFor(env, user);
+      const now = new Date().toISOString(), expires = new Date(Date.now() + (subscribed ? LIVE_DAYS : FREE_DAYS) * 86400000).toISOString();
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), "live", data.market, data.marketName, user.email, JSON.stringify(data), now, now, now, expires),
+        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), "live", data.market, data.marketName, user.email, JSON.stringify(data), now, now, subscribed ? now : null, expires),
         ...photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(id, i, ph)),
       ]);
-      await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "A subscriber posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");
+      await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "Posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");
       return h.json({ listing: await listingOut(env, await myListing(env, user)) }, 201);
     }
     if (path === "/api/app/listing/update" && m === "POST") {
@@ -182,7 +188,7 @@ export async function handleApp(request, env, path, h) {
       const active = !!sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now());
       // Someone who already paid for a Sublease War Room listing keeps access.
       const listing = await listingFor(env, user.email);
-      const legacy = !!listing && listing.status !== "pending_payment";
+      const legacy = await paidOwner(env, user.email);
       return h.json({ user: { id: user.id, email: user.email }, subscribed: active || legacy, subscription: sub || null, listing });
     }
     if (path === "/api/app/me" && m === "DELETE") {

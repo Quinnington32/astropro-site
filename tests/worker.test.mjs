@@ -1148,7 +1148,7 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   const { createHash } = await import("node:crypto");
   const sha = (s) => createHash("sha256").update(s).digest("hex");
   const email = "paid.owner@example.com";
-  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)").bind("apppaidtest1", "h", "live", "m", "Kent, OH", email, JSON.stringify({ title: "Room", rent: 700 }), "t", "t").run();
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind("apppaidtest1", "h", "live", "m", "Kent, OH", email, JSON.stringify({ title: "Room", rent: 700 }), "t", "t", "t").run();
   await db.prepare("INSERT INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(email, sha(email + ":222222"), Date.now() + 600000).run();
   const { token } = await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code: "222222" }) })).json();
   const me = await (await mf.dispatchFetch(origin + "/api/app/me", { headers: { Authorization: "Bearer " + token } })).json();
@@ -1156,7 +1156,7 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   assert.equal(me.listing.id, "apppaidtest1");
 });
 
-test("app listing: subscriber posts, updates price, sees leads; non-subscriber is blocked", async () => {
+test("app listing: anyone can post free; subscription extends it; leads and blocks work", async () => {
   const { createHash } = await import("node:crypto");
   const sha = (s) => createHash("sha256").update(s).digest("hex");
   const email = "subscriber.one@example.com";
@@ -1168,8 +1168,6 @@ test("app listing: subscriber posts, updates price, sees leads; non-subscriber i
   const photo = "data:image/jpeg;base64," + "A".repeat(200);
   const listing = { market: "kent", marketName: "Kent State, OH", area: "The Quarters", title: "Room in 4 bed near campus", description: "Furnished room, great roommates, five minute walk to campus.", ownerName: "Maya", permission: "approved", furnished: "yes", utilities: "some", startDate: "2027-01-10", endDate: "2027-05-10", rent: 700, bedrooms: 4, bathrooms: 2, type: "sublease", photos: [photo], consent: true };
   const t1 = await login(email, "333333");
-  assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 402); // no subscription yet
-  await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", email).run();
   const bad = await call(t1, "/api/app/listing", "POST", { ...listing, photos: [] });
   assert.equal(bad.status, 400);
   const made = await call(t1, "/api/app/listing", "POST", listing);
@@ -1177,6 +1175,11 @@ test("app listing: subscriber posts, updates price, sees leads; non-subscriber i
   const l = (await made.json()).listing;
   assert.equal(l.status, "live");
   assert.equal(l.photos, 1);
+  assert.equal((await (await call(t1, "/api/app/me")).json()).subscribed, false); // free listing is not War Room access
+  assert.ok(Date.parse(l.expiresAt) < Date.now() + 15 * 86400000); // free listings last 14 days
+  assert.match(l.url, /sublease-listing\.html\?id=/);
+  await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", email).run();
+  assert.ok(Date.parse((await (await call(t1, "/api/app/listing")).json()).listing.expiresAt) > Date.now() + 50 * 86400000); // subscribing extends it
   assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 409);
   const upd = await (await call(t1, "/api/app/listing/update", "POST", { rent: 675 })).json();
   assert.equal(upd.listing.rent, 675);
