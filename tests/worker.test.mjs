@@ -1155,3 +1155,40 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   assert.equal(me.subscribed, true);
   assert.equal(me.listing.id, "apppaidtest1");
 });
+
+test("app listing: subscriber posts, updates price, sees leads; non-subscriber is blocked", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const email = "subscriber.one@example.com";
+  const login = async (em, code) => {
+    await db.prepare("INSERT OR REPLACE INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(em, sha(em + ":" + code), Date.now() + 600000).run();
+    return (await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: em, code }) })).json()).token;
+  };
+  const call = (t, path, method = "GET", b) => mf.dispatchFetch(origin + path, { method, headers: { "Content-Type": "application/json", Authorization: "Bearer " + t }, body: b ? JSON.stringify(b) : undefined });
+  const photo = "data:image/jpeg;base64," + "A".repeat(200);
+  const listing = { market: "kent", marketName: "Kent State, OH", area: "The Quarters", title: "Room in 4 bed near campus", description: "Furnished room, great roommates, five minute walk to campus.", ownerName: "Maya", permission: "approved", furnished: "yes", utilities: "some", startDate: "2027-01-10", endDate: "2027-05-10", rent: 700, bedrooms: 4, bathrooms: 2, type: "sublease", photos: [photo], consent: true };
+  const t1 = await login(email, "333333");
+  assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 402); // no subscription yet
+  await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", email).run();
+  const bad = await call(t1, "/api/app/listing", "POST", { ...listing, photos: [] });
+  assert.equal(bad.status, 400);
+  const made = await call(t1, "/api/app/listing", "POST", listing);
+  assert.equal(made.status, 201);
+  const l = (await made.json()).listing;
+  assert.equal(l.status, "live");
+  assert.equal(l.photos, 1);
+  assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 409);
+  const upd = await (await call(t1, "/api/app/listing/update", "POST", { rent: 675 })).json();
+  assert.equal(upd.listing.rent, 675);
+  await db.prepare("INSERT INTO sublease_leads (id,listing_id,name,email,phone,message,flagged,created_at) VALUES (?,?,?,?,?,?,?,?)").bind("lead1", l.id, "Chris T.", "chris@example.com", "", "Can I send a deposit first?", 1, "2027-01-01T00:00:00Z").run();
+  await db.prepare("INSERT INTO sublease_leads (id,listing_id,name,email,phone,message,flagged,created_at) VALUES (?,?,?,?,?,?,?,?)").bind("lead2", l.id, "Jordan", "jordan@example.com", "", "Still available?", 0, "2027-01-02T00:00:00Z").run();
+  assert.equal((await (await call(t1, "/api/app/leads")).json()).leads.length, 2);
+  await call(t1, "/api/app/block", "POST", { key: "Chris T." });
+  const after = (await (await call(t1, "/api/app/leads")).json()).leads;
+  assert.deepEqual(after.map((x) => x.name), ["Jordan"]);
+  assert.equal((await (await call(t1, "/api/app/listing/update", "POST", { status: "paused" })).json()).listing.status, "paused");
+  // another user cannot see or change it
+  const t2 = await login("someone.else@example.com", "444444");
+  assert.equal((await (await call(t2, "/api/app/listing")).json()).listing, null);
+  assert.equal((await call(t2, "/api/app/listing/update", "POST", { rent: 1 })).status, 404);
+});

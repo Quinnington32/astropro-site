@@ -1,5 +1,6 @@
 // Sublease AI mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
 // Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
+import { validateListing } from "./sublease.mjs";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -70,6 +71,21 @@ const listingFor = async (env, email) => {
   return { id: row.id, status: row.status, title: d.title, market: row.market_name, rent: d.rent, endDate: d.endDate, expiresAt: row.expires_at };
 };
 
+const LIVE_DAYS = 60;
+const subscribedFor = async (env, user) => {
+  const sub = await env.DB.prepare("SELECT status,expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
+  if (sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())) return true;
+  const l = await listingFor(env, user.email); // paid War Room owners keep access
+  return !!l && l.status !== "pending_payment";
+};
+const myListing = (env, user) => user.email ? env.DB.prepare("SELECT * FROM sublease_listings WHERE owner_email=? AND status IN ('live','paused','pending_payment') ORDER BY created_at DESC LIMIT 1").bind(user.email).first() : null;
+const listingOut = async (env, row) => {
+  const d = JSON.parse(row.data_json);
+  const photos = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.c || 0;
+  const leads = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_leads WHERE listing_id=?").bind(row.id).first())?.c || 0;
+  return { id: row.id, status: row.status, market: row.market, marketName: row.market_name, ...d, photos, leads, views: row.views || 0, shares: row.shares || 0, expiresAt: row.expires_at, url: (env.SITE_URL || "https://astroprostudentresourcecenter.com") + "/sublease-listing.html#" + row.id };
+};
+
 export async function handleApp(request, env, path, h) {
   try {
     const m = request.method;
@@ -115,6 +131,52 @@ export async function handleApp(request, env, path, h) {
     // Everything below needs a signed-in user.
     const user = await authed(request, env, h);
 
+
+    if (path === "/api/app/listing" && m === "GET") {
+      const row = await myListing(env, user);
+      return h.json({ listing: row ? await listingOut(env, row) : null });
+    }
+    if (path === "/api/app/listing" && m === "POST") {
+      if (!(await subscribedFor(env, user))) throw fail("Start your subscription to post.", 402);
+      if (!user.email) throw fail("Add an email to your account so students can reach you.", 400);
+      if (await myListing(env, user)) throw fail("You already have a listing. Update it instead.", 409);
+      if (!(await h.quota(env.DB, "applisting:" + user.id + ":" + day, 4, Date.now() + 86400000))) throw fail("Too many listings today.", 429);
+      const raw = await body();
+      const { data, photos } = validateListing({ ...raw, ownerEmail: user.email });
+      const id = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
+      const now = new Date().toISOString(), expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), "live", data.market, data.marketName, user.email, JSON.stringify(data), now, now, now, expires),
+        ...photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(id, i, ph)),
+      ]);
+      await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "A subscriber posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");
+      return h.json({ listing: await listingOut(env, await myListing(env, user)) }, 201);
+    }
+    if (path === "/api/app/listing/update" && m === "POST") {
+      const row = await myListing(env, user);
+      if (!row) throw fail("You don't have a listing yet.", 404);
+      const b = await body();
+      const d = JSON.parse(row.data_json);
+      let status = row.status;
+      if (b.rent !== undefined) {
+        const rent = Math.round(Number(b.rent));
+        if (!Number.isFinite(rent) || rent < 1 || rent > 20000) throw fail("Enter the monthly rent.");
+        d.rent = rent;
+      }
+      if (b.status !== undefined) {
+        if (!["live", "paused", "filled"].includes(b.status) || row.status === "pending_payment") throw fail("That change isn't allowed.");
+        status = b.status;
+      }
+      await env.DB.prepare("UPDATE sublease_listings SET data_json=?, status=?, updated_at=? WHERE id=?").bind(JSON.stringify(d), status, new Date().toISOString(), row.id).run();
+      return h.json({ listing: await listingOut(env, await myListing(env, user) || { ...row, data_json: JSON.stringify(d), status }) });
+    }
+    if (path === "/api/app/leads" && m === "GET") {
+      const row = await myListing(env, user);
+      if (!row) return h.json({ leads: [] });
+      const blocks = new Set((await env.DB.prepare("SELECT blocked_key k FROM app_blocks WHERE user_id=?").bind(user.id).all()).results.map((r) => r.k));
+      const rows = (await env.DB.prepare("SELECT id,name,email,phone,message,flagged,created_at FROM sublease_leads WHERE listing_id=? ORDER BY created_at DESC LIMIT 100").bind(row.id).all()).results;
+      return h.json({ leads: rows.filter((r) => !blocks.has(String(r.email).toLowerCase()) && !blocks.has(String(r.name).toLowerCase())) });
+    }
     if (path === "/api/app/me" && m === "GET") {
       const sub = await env.DB.prepare("SELECT product,status,expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
       const active = !!sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now());
