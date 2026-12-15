@@ -1,4 +1,4 @@
-// Sublease AI mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
+// LeaseEscape mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
 // Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
 import { validateListing } from "./sublease.mjs";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
@@ -38,7 +38,7 @@ export async function verifyAppleToken(token, { aud, jwks, now = Date.now() }) {
   return { sub: String(claims.sub), email: claims.email ? String(claims.email).toLowerCase() : null };
 }
 
-const appName = (env) => env.APP_NAME || "Sublease AI";
+const appName = (env) => env.APP_NAME || "LeaseEscape";
 const newSession = async (env, h, userId) => {
   const token = rand(32);
   await env.DB.prepare("INSERT INTO app_sessions (token_hash,user_id,created_at) VALUES (?,?,?)").bind(await h.digest(token), userId, new Date().toISOString()).run();
