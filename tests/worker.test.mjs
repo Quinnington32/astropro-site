@@ -1156,7 +1156,7 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   assert.equal(me.listing.id, "apppaidtest1");
 });
 
-test("app listing: anyone can post free; subscription extends it; leads and blocks work", async () => {
+test("app listing: saved unpaid, goes live when they subscribe; leads and blocks work", async () => {
   const { createHash } = await import("node:crypto");
   const sha = (s) => createHash("sha256").update(s).digest("hex");
   const email = "subscriber.one@example.com";
@@ -1173,13 +1173,15 @@ test("app listing: anyone can post free; subscription extends it; leads and bloc
   const made = await call(t1, "/api/app/listing", "POST", listing);
   assert.equal(made.status, 201);
   const l = (await made.json()).listing;
-  assert.equal(l.status, "live");
+  assert.equal(l.status, "pending_payment"); // not posted until they pay
   assert.equal(l.photos, 1);
-  assert.equal((await (await call(t1, "/api/app/me")).json()).subscribed, false); // free listing is not War Room access
-  assert.ok(Date.parse(l.expiresAt) < Date.now() + 15 * 86400000); // free listings last 14 days
+  assert.equal((await (await call(t1, "/api/app/me")).json()).subscribed, false);
+  assert.equal(l.expiresAt, null);
   assert.match(l.url, /sublease-listing\.html\?id=/);
   await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", email).run();
-  assert.ok(Date.parse((await (await call(t1, "/api/app/listing")).json()).listing.expiresAt) > Date.now() + 50 * 86400000); // subscribing extends it
+  const live = (await (await call(t1, "/api/app/listing")).json()).listing;
+  assert.equal(live.status, "live"); // paying publishes it
+  assert.ok(Date.parse(live.expiresAt) > Date.now() + 50 * 86400000);
   assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 409);
   const upd = await (await call(t1, "/api/app/listing/update", "POST", { rent: 675 })).json();
   assert.equal(upd.listing.rent, 675);

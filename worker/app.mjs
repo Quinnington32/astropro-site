@@ -72,13 +72,12 @@ const listingFor = async (env, email) => {
 };
 
 const LIVE_DAYS = 60;
-const FREE_DAYS = 14;
 const subscribedFor = async (env, user) => {
   const sub = await env.DB.prepare("SELECT status,expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
   if (sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now())) return true;
   return paidOwner(env, user.email); // paid War Room owners keep access
 };
-// A War Room owner paid on the website: their listing has a paid_at. Free app listings never do.
+// A War Room owner paid on the website: their listing has a paid_at.
 const paidOwner = async (env, email) => !!email && !!(await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE owner_email=? AND paid_at IS NOT NULL AND status IN ('live','paused') AND (expires_at IS NULL OR expires_at > ?) LIMIT 1").bind(email, new Date().toISOString()).first().catch(() => null));
 const myListing = (env, user) => user.email ? env.DB.prepare("SELECT * FROM sublease_listings WHERE owner_email=? AND status IN ('live','paused','pending_payment') ORDER BY created_at DESC LIMIT 1").bind(user.email).first() : null;
 const listingOut = async (env, row) => {
@@ -136,6 +135,12 @@ export async function handleApp(request, env, path, h) {
 
     if (path === "/api/app/listing" && m === "GET") {
       let row = await myListing(env, user);
+      if (row && row.status === "pending_payment" && await subscribedFor(env, user)) {
+        // Paid: the listing goes live now.
+        const now = new Date().toISOString();
+        await env.DB.prepare("UPDATE sublease_listings SET status='live', paid_at=?, created_at=?, expires_at=?, updated_at=? WHERE id=?").bind(now, now, new Date(Date.now() + LIVE_DAYS * 86400000).toISOString(), now, row.id).run().catch(() => {});
+        row = await myListing(env, user);
+      }
       if (row && row.status === "live" && await subscribedFor(env, user)) {
         const want = new Date(Date.parse(row.created_at) + LIVE_DAYS * 86400000).toISOString();
         if (!row.expires_at || row.expires_at < want) { await env.DB.prepare("UPDATE sublease_listings SET expires_at=?, paid_at=COALESCE(paid_at,?) WHERE id=?").bind(want, new Date().toISOString(), row.id).run().catch(() => {}); row = await myListing(env, user); }
@@ -150,9 +155,9 @@ export async function handleApp(request, env, path, h) {
       const { data, photos } = validateListing({ ...raw, ownerEmail: user.email });
       const id = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
       const subscribed = await subscribedFor(env, user);
-      const now = new Date().toISOString(), expires = new Date(Date.now() + (subscribed ? LIVE_DAYS : FREE_DAYS) * 86400000).toISOString();
+      const now = new Date().toISOString(), expires = subscribed ? new Date(Date.now() + LIVE_DAYS * 86400000).toISOString() : null;
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), "live", data.market, data.marketName, user.email, JSON.stringify(data), now, now, subscribed ? now : null, expires),
+        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), subscribed ? "live" : "pending_payment", data.market, data.marketName, user.email, JSON.stringify(data), now, now, subscribed ? now : null, expires),
         ...photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(id, i, ph)),
       ]);
       await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "Posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");
