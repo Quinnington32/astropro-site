@@ -1215,6 +1215,13 @@ test("app subscriptions: RevenueCat webhook needs the secret and turns access on
   assert.equal((await me()).subscribed, true);
   assert.equal((await hook(good, { type: "EXPIRATION", app_user_id: uid, expiration_at_ms: Date.now() - 1000 })).status, 200);
   assert.equal((await me()).subscribed, false);
+  // one-time purchase: 60 days, and buying again adds another 60
+  assert.equal((await hook(good, { type: "NON_RENEWING_PURCHASE", app_user_id: uid, product_id: "hq60", purchased_at_ms: Date.now() })).status, 200);
+  assert.equal((await me()).subscribed, true);
+  const e1 = (await db.prepare("SELECT expires_at FROM app_subscriptions WHERE user_id=?").bind(uid).first()).expires_at;
+  assert.ok(Date.parse(e1) > Date.now() + 59 * 86400000);
+  await hook(good, { type: "NON_RENEWING_PURCHASE", app_user_id: uid, product_id: "hq60", purchased_at_ms: Date.now() });
+  assert.ok(Date.parse((await db.prepare("SELECT expires_at FROM app_subscriptions WHERE user_id=?").bind(uid).first()).expires_at) > Date.parse(e1) + 59 * 86400000);
   assert.equal((await hook(good, { type: "INITIAL_PURCHASE", app_user_id: "nobody", expiration_at_ms: Date.now() + 1e9 })).status, 200); // unknown users are ignored
 });
 

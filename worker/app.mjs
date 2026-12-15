@@ -142,8 +142,14 @@ export async function handleApp(request, env, path, h) {
       const uid = String(ev.app_user_id || "");
       const user = uid ? await env.DB.prepare("SELECT id FROM app_users WHERE id=?").bind(uid).first() : null;
       if (!user) return h.json({ ok: true, ignored: "unknown user" });
-      const exp = ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null;
+      let exp = ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null;
       const t = String(ev.type || "");
+      // One-time purchase: 60 days of Headquarters from the purchase, or from the end of any time they already have left.
+      if (t === "NON_RENEWING_PURCHASE" || (!exp && t === "INITIAL_PURCHASE")) {
+        const prev = await env.DB.prepare("SELECT expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
+        const from = Math.max(Number(ev.purchased_at_ms) || Date.now(), prev?.expires_at ? Date.parse(prev.expires_at) : 0);
+        exp = new Date(from + LIVE_DAYS * 86400000).toISOString();
+      }
       let status = null;
       if (["INITIAL_PURCHASE", "RENEWAL", "UNCANCELLATION", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE"].includes(t)) status = "active";
       else if (t === "CANCELLATION") status = ev.cancel_reason === "CUSTOMER_SUPPORT" ? "refunded" : "active"; // turning off auto-renew keeps access until the period ends
