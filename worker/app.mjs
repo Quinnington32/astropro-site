@@ -109,13 +109,17 @@ export async function handleApp(request, env, path, h) {
       const b = await body();
       const email = normEmail(b.email);
       const code = clean(b.code, 6);
-      const row = await env.DB.prepare("SELECT code_hash, expires_at, tries FROM app_codes WHERE email=?").bind(email).first();
-      if (!row || row.expires_at < Date.now() || row.tries >= 5) throw fail("That code expired. Request a new one.", 400);
-      if ((await h.digest(email + ":" + code)) !== row.code_hash) {
-        await env.DB.prepare("UPDATE app_codes SET tries=tries+1 WHERE email=?").bind(email).run();
-        throw fail("That code isn't right.", 400);
+      // App Review sign-in: a fixed code for one reviewer address, set with REVIEW_EMAIL and REVIEW_CODE.
+      const reviewer = !!env.REVIEW_EMAIL && !!env.REVIEW_CODE && email === normEmail(env.REVIEW_EMAIL) && code === String(env.REVIEW_CODE);
+      if (!reviewer) {
+        const row = await env.DB.prepare("SELECT code_hash, expires_at, tries FROM app_codes WHERE email=?").bind(email).first();
+        if (!row || row.expires_at < Date.now() || row.tries >= 5) throw fail("That code expired. Request a new one.", 400);
+        if ((await h.digest(email + ":" + code)) !== row.code_hash) {
+          await env.DB.prepare("UPDATE app_codes SET tries=tries+1 WHERE email=?").bind(email).run();
+          throw fail("That code isn't right.", 400);
+        }
+        await env.DB.prepare("DELETE FROM app_codes WHERE email=?").bind(email).run();
       }
-      await env.DB.prepare("DELETE FROM app_codes WHERE email=?").bind(email).run();
       const id = await findOrCreateUser(env, { email });
       return h.json({ token: await newSession(env, h, id) });
     }
@@ -127,6 +131,29 @@ export async function handleApp(request, env, path, h) {
       const t = await verifyAppleToken(b.identityToken, { aud: env.APPLE_BUNDLE_ID, jwks });
       const id = await findOrCreateUser(env, { email: t.email, sub: t.sub });
       return h.json({ token: await newSession(env, h, id) });
+    }
+
+    // RevenueCat webhook: keeps app_subscriptions in step with Apple's subscription state.
+    if (path === "/api/app/rc-webhook" && m === "POST") {
+      if (!env.RC_WEBHOOK_AUTH) throw fail("Subscriptions aren't set up yet.", 503);
+      const given = request.headers.get("authorization") || "";
+      if ((await h.digest("rc:" + given)) !== (await h.digest("rc:" + env.RC_WEBHOOK_AUTH))) throw fail("Not allowed.", 401);
+      const ev = (await body())?.event || {};
+      const uid = String(ev.app_user_id || "");
+      const user = uid ? await env.DB.prepare("SELECT id FROM app_users WHERE id=?").bind(uid).first() : null;
+      if (!user) return h.json({ ok: true, ignored: "unknown user" });
+      const exp = ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null;
+      const t = String(ev.type || "");
+      let status = null;
+      if (["INITIAL_PURCHASE", "RENEWAL", "UNCANCELLATION", "PRODUCT_CHANGE", "NON_RENEWING_PURCHASE"].includes(t)) status = "active";
+      else if (t === "CANCELLATION") status = ev.cancel_reason === "CUSTOMER_SUPPORT" ? "refunded" : "active"; // turning off auto-renew keeps access until the period ends
+      else if (t === "BILLING_ISSUE") status = "grace";
+      else if (t === "EXPIRATION") status = "expired";
+      if (status) {
+        await env.DB.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,original_txn,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET product=excluded.product, status=excluded.status, expires_at=excluded.expires_at, original_txn=COALESCE(excluded.original_txn, app_subscriptions.original_txn), updated_at=excluded.updated_at")
+          .bind(user.id, String(ev.product_id || "headquarters_monthly"), status, exp, ev.original_transaction_id || null, new Date().toISOString()).run();
+      }
+      return h.json({ ok: true });
     }
 
     // Everything below needs a signed-in user.

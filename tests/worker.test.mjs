@@ -43,7 +43,7 @@ before(async () => {
       compatibilityDate: "2026-10-01",
       compatibilityFlags: ["nodejs_compat"],
       d1Databases: ["DB"],
-      bindings: { ADMIN_TOKEN: token },
+      bindings: { ADMIN_TOKEN: token, RC_WEBHOOK_AUTH: "Bearer test-hook-secret", REVIEW_EMAIL: "reviewer@example.com", REVIEW_CODE: "424242" },
     }),
   );
   db = await mf.getD1Database("DB");
@@ -1196,4 +1196,31 @@ test("app listing: saved unpaid, goes live when they subscribe; leads and blocks
   const t2 = await login("someone.else@example.com", "444444");
   assert.equal((await (await call(t2, "/api/app/listing")).json()).listing, null);
   assert.equal((await call(t2, "/api/app/listing/update", "POST", { rent: 1 })).status, 404);
+});
+
+test("app subscriptions: RevenueCat webhook needs the secret and turns access on and off", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (x) => createHash("sha256").update(x).digest("hex");
+  const email = "hook.user@example.com";
+  await db.prepare("INSERT OR REPLACE INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(email, sha(email + ":555555"), Date.now() + 600000).run();
+  const tok = (await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code: "555555" }) })).json()).token;
+  const me = async () => (await (await mf.dispatchFetch(origin + "/api/app/me", { headers: { Authorization: "Bearer " + tok } })).json());
+  const uid = (await me()).user.id;
+  const hook = (auth, ev) => mf.dispatchFetch(origin + "/api/app/rc-webhook", { method: "POST", headers: { "Content-Type": "application/json", ...(auth ? { Authorization: auth } : {}) }, body: JSON.stringify({ event: ev }) });
+  assert.equal((await hook(null, { type: "INITIAL_PURCHASE", app_user_id: uid })).status, 401);
+  assert.equal((await hook("wrong", { type: "INITIAL_PURCHASE", app_user_id: uid })).status, 401);
+  assert.equal((await me()).subscribed, false);
+  const good = "Bearer test-hook-secret";
+  assert.equal((await hook(good, { type: "INITIAL_PURCHASE", app_user_id: uid, product_id: "hq", expiration_at_ms: Date.now() + 86400000 * 30 })).status, 200);
+  assert.equal((await me()).subscribed, true);
+  assert.equal((await hook(good, { type: "EXPIRATION", app_user_id: uid, expiration_at_ms: Date.now() - 1000 })).status, 200);
+  assert.equal((await me()).subscribed, false);
+  assert.equal((await hook(good, { type: "INITIAL_PURCHASE", app_user_id: "nobody", expiration_at_ms: Date.now() + 1e9 })).status, 200); // unknown users are ignored
+});
+
+test("app review sign-in works only with the configured reviewer email and code", async () => {
+  const verify = (email, code) => mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code }) });
+  assert.equal((await verify("reviewer@example.com", "000000")).status, 400);
+  assert.equal((await verify("reviewer@example.com", "424242")).status, 200);
+  assert.equal((await verify("someone.else@example.com", "424242")).status, 400);
 });
