@@ -1,0 +1,46 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { newCode, normEmail, bearer, verifyAppleToken } from "../worker/app.mjs";
+
+const b64u = (buf) => Buffer.from(buf).toString("base64url");
+async function keypair() {
+  const kp = await crypto.subtle.generateKey({ name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" }, true, ["sign", "verify"]);
+  const jwk = { ...(await crypto.subtle.exportKey("jwk", kp.publicKey)), kid: "k1", alg: "RS256", use: "sig" };
+  return { priv: kp.privateKey, jwks: { keys: [jwk] } };
+}
+async function token(priv, claims, head = { alg: "RS256", kid: "k1" }) {
+  const h = b64u(JSON.stringify(head)), p = b64u(JSON.stringify(claims));
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", priv, new TextEncoder().encode(h + "." + p));
+  return h + "." + p + "." + b64u(sig);
+}
+const base = { iss: "https://appleid.apple.com", aud: "com.example.app", sub: "001.abc", email: "Maya@Kent.edu", exp: Math.floor(Date.now() / 1000) + 600 };
+
+test("codes are six digits", () => {
+  for (let i = 0; i < 200; i++) assert.match(newCode(), /^\d{6}$/);
+});
+test("email is checked and lowercased", () => {
+  assert.equal(normEmail("  Maya@Kent.EDU "), "maya@kent.edu");
+  assert.throws(() => normEmail("nope"), /valid email/);
+});
+test("bearer needs a 64-char hex token", () => {
+  const r = (v) => ({ headers: { get: () => v } });
+  assert.equal(bearer(r("Bearer " + "a".repeat(64))), "a".repeat(64));
+  assert.equal(bearer(r("Bearer short")), "");
+  assert.equal(bearer(r(null)), "");
+});
+test("Apple token: accepts a valid one", async () => {
+  const { priv, jwks } = await keypair();
+  const r = await verifyAppleToken(await token(priv, base), { aud: "com.example.app", jwks });
+  assert.deepEqual(r, { sub: "001.abc", email: "maya@kent.edu" });
+});
+test("Apple token: rejects wrong audience, issuer, expiry, key and algorithm", async () => {
+  const { priv, jwks } = await keypair();
+  const other = await keypair();
+  const opts = { aud: "com.example.app", jwks };
+  await assert.rejects(verifyAppleToken(await token(priv, { ...base, aud: "com.evil" }), opts), /failed/);
+  await assert.rejects(verifyAppleToken(await token(priv, { ...base, iss: "https://evil.com" }), opts), /failed/);
+  await assert.rejects(verifyAppleToken(await token(priv, { ...base, exp: 1 }), opts), /failed/);
+  await assert.rejects(verifyAppleToken(await token(other.priv, base), opts), /failed/);
+  await assert.rejects(verifyAppleToken(await token(priv, base, { alg: "none", kid: "k1" }), opts), /failed/);
+  await assert.rejects(verifyAppleToken("garbage", opts), /failed/);
+});

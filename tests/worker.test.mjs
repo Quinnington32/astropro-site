@@ -36,6 +36,7 @@ before(async () => {
         { type: "ESModule", path: "worker/market-links.mjs" },
         { type: "ESModule", path: "worker/sublease-redirects.mjs" },
         { type: "ESModule", path: "worker/sublease.mjs" },
+        { type: "ESModule", path: "worker/app.mjs" },
         { type: "ESModule", path: "src/client/war-room-data.js" },
       ],
       modulesRoot: process.cwd(),
@@ -63,6 +64,7 @@ before(async () => {
     "migrations/0014_sublease_outcomes.sql",
     "migrations/0015_scheduled_mail.sql",
     "migrations/0016_sublease_progress.sql",
+    "migrations/0019_app_accounts.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1099,4 +1101,57 @@ test("sublease owner approval puts an already submitted listing live", async () 
   assert.match(await (await mf.dispatchFetch(url, { method: "POST" })).text(), /Listing is live/);
   assert.deepEqual(await row(), { status: "live", txn_id: "MANUAL-waitingcode1" });
   assert.match(await (await mf.dispatchFetch(url, { method: "POST" })).text(), /Already recorded/);
+});
+
+test("app accounts: code sign-in, access, report/block, lockout, delete", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const call = (path, method = "GET", body, tok) => mf.dispatchFetch(origin + "/api/app/" + path, { method, headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.150", ...(tok ? { Authorization: "Bearer " + tok } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const email = "maya.app@example.com";
+  const putCode = (code, tries = 0) => db.prepare("INSERT OR REPLACE INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,?)").bind(email, sha(email + ":" + code), Date.now() + 600000, tries).run();
+
+  assert.equal((await call("me")).status, 401);
+  await putCode("123456");
+  assert.equal((await call("auth/verify", "POST", { email, code: "000000" })).status, 400);
+  const ok = await call("auth/verify", "POST", { email, code: "123456" });
+  assert.equal(ok.status, 200);
+  const { token: tok } = await ok.json();
+  assert.match(tok, /^[a-f0-9]{64}$/);
+  assert.equal((await call("auth/verify", "POST", { email, code: "123456" })).status, 400, "a code works once");
+
+  let me = await (await call("me", "GET", null, tok)).json();
+  assert.equal(me.user.email, email);
+  assert.equal(me.subscribed, false);
+  await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) VALUES (?,?,?,?,?)").bind(me.user.id, "monthly", "active", new Date(Date.now() + 86400000).toISOString(), new Date().toISOString()).run();
+  me = await (await call("me", "GET", null, tok)).json();
+  assert.equal(me.subscribed, true);
+
+  assert.equal((await call("report", "POST", { kind: "listing", targetId: "abc", reason: "Looks fake" }, tok)).status, 200);
+  assert.equal((await call("report", "POST", { kind: "bogus", targetId: "abc", reason: "x" }, tok)).status, 400);
+  assert.equal((await call("block", "POST", { key: "Scammer@Example.com" }, tok)).status, 200);
+  assert.equal((await db.prepare("SELECT blocked_key k FROM app_blocks WHERE user_id=?").bind(me.user.id).first()).k, "scammer@example.com");
+  assert.equal((await call("device", "POST", { token: "ExponentPushToken[x]", platform: "ios" }, tok)).status, 200);
+  assert.equal((await call("steve", "POST", { question: "hi" }, tok)).status, 503, "no key configured");
+
+  await putCode("111111", 5);
+  assert.equal((await call("auth/verify", "POST", { email, code: "111111" })).status, 400, "locked after 5 tries");
+
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)").bind("appdeltest01", "h", "live", "m", "M", email, "{}", "t", "t").run();
+  assert.equal((await call("me", "DELETE", {}, tok)).status, 400, "needs confirm");
+  assert.equal((await call("me", "DELETE", { confirm: true }, tok)).status, 200);
+  assert.equal((await call("me", "GET", null, tok)).status, 401);
+  assert.equal(await db.prepare("SELECT 1 x FROM sublease_listings WHERE id='appdeltest01'").first(), null);
+  assert.equal(await db.prepare("SELECT 1 x FROM app_users WHERE email=?").bind(email).first(), null);
+});
+
+test("app accounts: a paid War Room owner gets in without a new subscription", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const email = "paid.owner@example.com";
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)").bind("apppaidtest1", "h", "live", "m", "Kent, OH", email, JSON.stringify({ title: "Room", rent: 700 }), "t", "t").run();
+  await db.prepare("INSERT INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(email, sha(email + ":222222"), Date.now() + 600000).run();
+  const { token } = await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, code: "222222" }) })).json();
+  const me = await (await mf.dispatchFetch(origin + "/api/app/me", { headers: { Authorization: "Bearer " + token } })).json();
+  assert.equal(me.subscribed, true);
+  assert.equal(me.listing.id, "apppaidtest1");
 });

@@ -1,0 +1,192 @@
+// Sublease AI mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
+// Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
+const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
+const SESSION_DAYS = 90;
+const CODE_MINUTES = 10;
+const APPLE_ISS = "https://appleid.apple.com";
+const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const hex = (bytes) => [...bytes].map((x) => x.toString(16).padStart(2, "0")).join("");
+const rand = (n) => hex(crypto.getRandomValues(new Uint8Array(n)));
+const b64u = (s) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/").padEnd(Math.ceil(s.length / 4) * 4, "=")), (c) => c.charCodeAt(0));
+const clean = (v, max) => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "");
+
+export const newCode = () => String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+export const normEmail = (v) => {
+  const e = clean(v, 254).toLowerCase();
+  if (!EMAIL.test(e)) throw fail("Enter a valid email address.");
+  return e;
+};
+export const bearer = (request) => {
+  const m = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get("authorization") || "");
+  return m ? m[1] : "";
+};
+
+// Validates an Apple identity token. jwks is injected so tests can use their own key.
+export async function verifyAppleToken(token, { aud, jwks, now = Date.now() }) {
+  const [h, p, s] = String(token || "").split(".");
+  if (!h || !p || !s) throw fail("Sign in with Apple failed.", 401);
+  let head, claims;
+  try { head = JSON.parse(new TextDecoder().decode(b64u(h))); claims = JSON.parse(new TextDecoder().decode(b64u(p))); } catch { throw fail("Sign in with Apple failed.", 401); }
+  if (head.alg !== "RS256") throw fail("Sign in with Apple failed.", 401);
+  const jwk = (jwks.keys || []).find((k) => k.kid === head.kid);
+  if (!jwk) throw fail("Sign in with Apple failed.", 401);
+  const key = await crypto.subtle.importKey("jwk", jwk, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["verify"]);
+  const ok = await crypto.subtle.verify("RSASSA-PKCS1-v1_5", key, b64u(s), new TextEncoder().encode(h + "." + p));
+  if (!ok) throw fail("Sign in with Apple failed.", 401);
+  if (claims.iss !== APPLE_ISS || claims.aud !== aud || !claims.sub || !(claims.exp * 1000 > now)) throw fail("Sign in with Apple failed.", 401);
+  return { sub: String(claims.sub), email: claims.email ? String(claims.email).toLowerCase() : null };
+}
+
+const appName = (env) => env.APP_NAME || "Sublease AI";
+const newSession = async (env, h, userId) => {
+  const token = rand(32);
+  await env.DB.prepare("INSERT INTO app_sessions (token_hash,user_id,created_at) VALUES (?,?,?)").bind(await h.digest(token), userId, new Date().toISOString()).run();
+  return token;
+};
+const authed = async (request, env, h) => {
+  const t = bearer(request);
+  if (!t) throw fail("Sign in again.", 401);
+  const s = await env.DB.prepare("SELECT s.user_id, s.created_at, u.email FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=?").bind(await h.digest(t)).first();
+  if (!s || Date.now() - Date.parse(s.created_at) > SESSION_DAYS * 86400000) throw fail("Sign in again.", 401);
+  return { id: s.user_id, email: s.email };
+};
+const findOrCreateUser = async (env, { email, sub }) => {
+  let u = sub ? await env.DB.prepare("SELECT id,email FROM app_users WHERE apple_sub=?").bind(sub).first() : null;
+  if (!u && email) u = await env.DB.prepare("SELECT id,email FROM app_users WHERE email=?").bind(email).first();
+  if (u) {
+    if (sub) await env.DB.prepare("UPDATE app_users SET apple_sub=COALESCE(apple_sub,?), email=COALESCE(email,?) WHERE id=?").bind(sub, email, u.id).run().catch(() => null);
+    return u.id;
+  }
+  const id = rand(12);
+  await env.DB.prepare("INSERT INTO app_users (id,email,apple_sub,created_at) VALUES (?,?,?,?)").bind(id, email || null, sub || null, new Date().toISOString()).run();
+  return id;
+};
+
+const listingFor = async (env, email) => {
+  if (!email) return null;
+  const row = await env.DB.prepare("SELECT id,status,market_name,data_json,expires_at,paid_at FROM sublease_listings WHERE owner_email=? AND status IN ('live','paused','pending_payment') ORDER BY created_at DESC LIMIT 1").bind(email).first().catch(() => null);
+  if (!row) return null;
+  const d = JSON.parse(row.data_json);
+  return { id: row.id, status: row.status, title: d.title, market: row.market_name, rent: d.rent, endDate: d.endDate, expiresAt: row.expires_at };
+};
+
+export async function handleApp(request, env, path, h) {
+  try {
+    const m = request.method;
+    const ip = request.headers.get("cf-connecting-ip") || "x";
+    const day = new Date().toISOString().slice(0, 10);
+    const body = async () => h.readJson(request);
+
+    if (path === "/api/app/auth/code" && m === "POST") {
+      const email = normEmail((await body()).email);
+      if (!(await h.quota(env.DB, "appcode:" + email + ":" + day, 5, Date.now() + 86400000)) || !(await h.quota(env.DB, "appcodeip:" + ip + ":" + day, 20, Date.now() + 86400000)))
+        throw fail("Too many tries. Try again tomorrow.", 429);
+      const code = newCode();
+      await env.DB.prepare("INSERT INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, tries=0")
+        .bind(email, await h.digest(email + ":" + code), Date.now() + CODE_MINUTES * 60000).run();
+      const text = "Your " + appName(env) + " code is " + code + ". It expires in " + CODE_MINUTES + " minutes. If you didn't ask for it, you can ignore this email.\n\n" + appName(env) + "\n";
+      await h.mail?.({ to: email, subject: "Your " + appName(env) + " code: " + code, text, html: "<p>Your " + appName(env) + " code is</p><p style=\"font-size:32px;font-weight:700;letter-spacing:4px\">" + code + "</p><p>It expires in " + CODE_MINUTES + " minutes. If you didn't ask for it, ignore this email.</p>" }).catch(() => false);
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/auth/verify" && m === "POST") {
+      const b = await body();
+      const email = normEmail(b.email);
+      const code = clean(b.code, 6);
+      const row = await env.DB.prepare("SELECT code_hash, expires_at, tries FROM app_codes WHERE email=?").bind(email).first();
+      if (!row || row.expires_at < Date.now() || row.tries >= 5) throw fail("That code expired. Request a new one.", 400);
+      if ((await h.digest(email + ":" + code)) !== row.code_hash) {
+        await env.DB.prepare("UPDATE app_codes SET tries=tries+1 WHERE email=?").bind(email).run();
+        throw fail("That code isn't right.", 400);
+      }
+      await env.DB.prepare("DELETE FROM app_codes WHERE email=?").bind(email).run();
+      const id = await findOrCreateUser(env, { email });
+      return h.json({ token: await newSession(env, h, id) });
+    }
+    if (path === "/api/app/auth/apple" && m === "POST") {
+      if (!env.APPLE_BUNDLE_ID) throw fail("Sign in with Apple isn't set up yet.", 503);
+      const b = await body();
+      if (!(await h.quota(env.DB, "appapple:" + ip + ":" + day, 40, Date.now() + 86400000))) throw fail("Too many tries.", 429);
+      const jwks = await (await fetch(APPLE_ISS + "/auth/keys")).json();
+      const t = await verifyAppleToken(b.identityToken, { aud: env.APPLE_BUNDLE_ID, jwks });
+      const id = await findOrCreateUser(env, { email: t.email, sub: t.sub });
+      return h.json({ token: await newSession(env, h, id) });
+    }
+
+    // Everything below needs a signed-in user.
+    const user = await authed(request, env, h);
+
+    if (path === "/api/app/me" && m === "GET") {
+      const sub = await env.DB.prepare("SELECT product,status,expires_at FROM app_subscriptions WHERE user_id=?").bind(user.id).first();
+      const active = !!sub && (sub.status === "active" || sub.status === "grace") && (!sub.expires_at || Date.parse(sub.expires_at) > Date.now());
+      // Someone who already paid for a Sublease War Room listing keeps access.
+      const listing = await listingFor(env, user.email);
+      const legacy = !!listing && listing.status !== "pending_payment";
+      return h.json({ user: { id: user.id, email: user.email }, subscribed: active || legacy, subscription: sub || null, listing });
+    }
+    if (path === "/api/app/me" && m === "DELETE") {
+      const b = await body();
+      if (b.confirm !== true) throw fail("Confirm to delete your account.");
+      const ids = user.email ? (await env.DB.prepare("SELECT id FROM sublease_listings WHERE owner_email=?").bind(user.email).all()).results.map((r) => r.id) : [];
+      const stmts = [];
+      for (const id of ids) {
+        stmts.push(env.DB.prepare("DELETE FROM sublease_photos WHERE listing_id=?").bind(id));
+        stmts.push(env.DB.prepare("DELETE FROM sublease_leads WHERE listing_id=?").bind(id));
+        stmts.push(env.DB.prepare("DELETE FROM sublease_listings WHERE id=?").bind(id));
+      }
+      for (const t of ["app_sessions", "app_devices", "app_blocks", "app_subscriptions"]) stmts.push(env.DB.prepare("DELETE FROM " + t + " WHERE user_id=?").bind(user.id));
+      stmts.push(env.DB.prepare("UPDATE app_reports SET reporter_id='deleted' WHERE reporter_id=?").bind(user.id));
+      stmts.push(env.DB.prepare("DELETE FROM app_users WHERE id=?").bind(user.id));
+      await env.DB.batch(stmts);
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/signout" && m === "POST") {
+      await env.DB.prepare("DELETE FROM app_sessions WHERE token_hash=?").bind(await h.digest(bearer(request))).run();
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/device" && m === "POST") {
+      const b = await body();
+      const token = clean(b.token, 300), platform = clean(b.platform, 10);
+      if (!token || !["ios", "android"].includes(platform)) throw fail("Bad device.");
+      await env.DB.prepare("INSERT OR IGNORE INTO app_devices (user_id,token,platform,created_at) VALUES (?,?,?,?)").bind(user.id, token, platform, new Date().toISOString()).run();
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/report" && m === "POST") {
+      const b = await body();
+      const kind = clean(b.kind, 20), targetId = clean(b.targetId, 80), reason = clean(b.reason, 500);
+      if (!["listing", "message", "user"].includes(kind) || !targetId || !reason) throw fail("Tell us what to report and why.");
+      if (!(await h.quota(env.DB, "appreport:" + user.id + ":" + day, 20, Date.now() + 86400000))) throw fail("Too many reports today.", 429);
+      await env.DB.prepare("INSERT INTO app_reports (id,reporter_id,kind,target_id,reason,created_at) VALUES (?,?,?,?,?,?)").bind(rand(8), user.id, kind, targetId, reason, new Date().toISOString()).run();
+      await h.notify?.("App report: " + kind, kind + " " + targetId + "\n\n" + reason);
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/block" && m === "POST") {
+      const key = clean((await body()).key, 254).toLowerCase();
+      if (!key) throw fail("Choose who to block.");
+      await env.DB.prepare("INSERT OR IGNORE INTO app_blocks (user_id,blocked_key,created_at) VALUES (?,?,?)").bind(user.id, key, new Date().toISOString()).run();
+      return h.json({ ok: true });
+    }
+    if (path === "/api/app/steve" && m === "POST") {
+      if (!env.ANTHROPIC_API_KEY) throw fail("Steve isn't connected yet.", 503);
+      if (!(await h.quota(env.DB, "steve:" + user.id + ":" + day, 80, Date.now() + 86400000))) throw fail("You've reached today's limit with Steve. Try again tomorrow.", 429);
+      const b = await body();
+      const q = clean(b.question, 1200);
+      if (!q) throw fail("Ask a question.");
+      const ctx = b.ctx || {};
+      const history = (Array.isArray(b.history) ? b.history : []).slice(-12).map((x) => ({ role: x.from === "me" ? "user" : "assistant", content: clean(x.text, 1200) })).filter((x) => x.content);
+      while (history.length && history[0].role !== "user") history.shift();
+      const system = STEVE + "\nStudent context: place \"" + clean(ctx.place, 80) + "\", must be out by " + clean(ctx.moveOut, 30) + ", current rent $" + (Number(ctx.rent) || "unknown") + ".";
+      const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: env.STEVE_MODEL || "claude-sonnet-5-5", max_tokens: 500, system, messages: [...history, { role: "user", content: q }] }) });
+      if (!res.ok) throw fail("Steve is busy. Try again in a minute.", 502);
+      const j = await res.json();
+      return h.json({ reply: (j.content || []).map((p) => p.text || "").join("").trim() });
+    }
+    return h.json({ error: "Not found." }, 404);
+  } catch (e) {
+    return h.json({ error: e.status ? e.message : "Something went wrong." }, e.status || 500);
+  }
+}
+
+const STEVE = `You are Steve, the subleasing expert inside the ${"Sublease AI"} app. You help college students get out of leases and find subleases.
+Voice: warm, direct, confident, plain words, short answers. No hype. You are an AI assistant and say so if asked.
+You know: how subleases, relets and lease takeovers differ; pricing against nearby listings; landlord consent and why to get it in writing; scam patterns (wire/gift-card/"deposit to hold", out-of-country renters, links to pay); tour safety; handover checklists.
+Rules: general information only, never legal advice; tell the student to check their lease and local rules. Never tell anyone to send money or bank details before a tour and a signed agreement. Never invent listings, prices, or laws: if unsure, say so and say how to check. If asked to do something the app can do (reprice, draft a reply, email the landlord), propose it in one sentence and ask for a yes. You cannot post to other websites yourself; you open the page with their text ready. Stay on subleasing and student housing.`;

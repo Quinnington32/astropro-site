@@ -1,5 +1,6 @@
 import { marketLinks } from "./market-links.mjs";
 import { subleaseRedirects } from "./sublease-redirects.mjs";
+import { handleApp } from "./app.mjs";
 import { handleSublease, customMarketPage, runSubleaseJobs, listingSharePage } from "./sublease.mjs";
 const PREFIX = "/studentresourcecenter";
 const ALIAS_HOSTS = [
@@ -822,6 +823,8 @@ export async function handleRequest(request, env) {
       );
     }
     if (path === "/api/books") return bookSearch(request);
+    if (path.startsWith("/api/app/"))
+      return handleApp(request, env, path, { json, readJson, quota, digest, notify: (subject, text) => notifyTeam(env, subject, text), mail: (m) => sendStudentMail(env, m) });
     if (path.startsWith("/api/sublease/") || path.startsWith("/api/admin/sublease/"))
       return handleSublease(request, env, path, { json, readJson, isSameOrigin, quota, digest, authorize, notify: (subject, text) => notifyTeam(env, subject, text), mail: (m) => sendStudentMail(env, m) });
     if (path === "/api/submissions") return submissions(request, env);
