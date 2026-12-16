@@ -5,6 +5,7 @@
   "main": "worker/index.mjs",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
+  "keep_vars": true,
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
