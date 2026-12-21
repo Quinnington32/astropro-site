@@ -272,14 +272,16 @@ export async function mountWarRoom(h) {
     const pending = !data.paidAt && ["pending_payment", "expired"].includes(l.status);
     let out = "";
     if (l.status === "filled") out += `<div class="callout sl-win"><h2>Congrats, you found someone! 🎉</h2>${data.outcome ? "<p>Thanks for telling us. You're all set.</p>" : `<form id="slOutForm" class="sl-form"><p>One quick question to help the next student.</p><div class="field"><label for="out_via">Where did you find them?</label><select id="out_via" name="foundVia"><option value="astropro">Through my AstroPro listing or message</option><option value="elsewhere">Somewhere else (Facebook, a friend, my landlord...)</option></select></div><div class="field"><label for="out_quote">Anything you'd tell the next student? (optional)</label><textarea id="out_quote" name="quote" rows="3" maxlength="600" placeholder="What worked, what didn't..."></textarea></div><label class="checkbox-label"><input type="checkbox" name="shareOk"><span>You can share my comment (first name only) on the site.</span></label><p><button class="btn btn-primary" type="submit">Send</button></p><p class="sl-msg" id="slOutMsg" hidden></p></form>`}</div>`;
-    if (pending) {
+    const freeTier = data.tier === "free" && !data.paidAt && l.status === "live";
+    if (pending || freeTier) {
       const pb = h.payBase;
       const u = new URL("https://www.paypal.com/cgi-bin/webscr");
       u.searchParams.set("cmd", "_xclick"); u.searchParams.set("business", pb.business);
       u.searchParams.set("item_name", "Sublease War Room listing — " + l.marketName); u.searchParams.set("item_number", l.id);
       u.searchParams.set("amount", Number(pb.price).toFixed(2)); u.searchParams.set("currency_code", "USD"); u.searchParams.set("no_shipping", "1");
       u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + saved);
-      out += `<div class="callout"><h2>${l.status === "expired" ? "Bring your listing back" : "Publish your listing"}</h2><p>${l.status === "expired" ? "Your listing ended." : "Your listing is saved but not live yet."} Pay the one-time listing fee and it goes live for 60 days. Your reference code is <code>${esc(l.id)}</code>.</p><p><a class="btn btn-primary" href="${u.href}" rel="noopener">Pay $${esc(pb.price)} with PayPal</a></p></div>`;
+      if (freeTier) out += `<div class="callout sl-upsell"><h2>Want more students to see it?</h2><p>Join the Sublease War Room and we will:</p><ul><li><strong>Post your listing on the AstroPro Facebook page</strong></li><li><strong>Share it into the student groups near your campus</strong></li><li>Open your ready-to-post ads, flyers, landlord emails and 30-day game plan</li></ul><p><a class="btn btn-primary" href="${u.href}" rel="noopener">Yes, post it and open my War Room: $${esc(pb.price)}</a></p><p class="fineprint">One-time payment on PayPal. No subscription.</p></div>`;
+      else out += `<div class="callout"><h2>${l.status === "expired" ? "Bring your listing back" : "Publish your listing"}</h2><p>${l.status === "expired" ? "Your listing ended." : "Your listing is saved but not live yet."} Pay the one-time listing fee and it goes live for 60 days. Your reference code is <code>${esc(l.id)}</code>.</p><p><a class="btn btn-primary" href="${u.href}" rel="noopener">Pay $${esc(pb.price)} with PayPal</a></p></div>`;
     }
     return out;
   };
@@ -403,7 +405,15 @@ export async function mountWarRoom(h) {
   };
 
   // ---------- paint ----------
+  const freeDash = () => {
+    const msLeft = data.expiresAt ? new Date(data.expiresAt).getTime() - Date.now() : 0;
+    const daysLeft = Math.max(0, Math.ceil(msLeft / 86400000));
+    const canRenew = !data.renewed && msLeft > 0 && msLeft <= 7 * 86400000;
+    return `<div class="wr">${banners()}${canRenew ? `<div class="wr-panel"><h3>Your listing ends in ${daysLeft} day${daysLeft === 1 ? "" : "s"}</h3><p>Still need someone? Keep it live 30 more days, free. One time per listing.</p><p><button class="btn btn-primary" type="button" data-renew>Keep my listing live 30 more days</button> <span class="sl-msg" id="slRenewMsg" hidden></span></p></div>` : ""}<div class="wr-panel sl-actions"><div class="wr-ph"><span class="wr-eyebrow">Free listing</span><h2>${esc(l.title)}</h2><p>${money(l.rent)}/mo · live until ${new Date(data.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })} · ${data.views || 0} views · ${data.leads.length} message${data.leads.length === 1 ? "" : "s"}</p></div><p class="wr-actions"><a class="btn btn-ghost" href="sublease-listing.html?id=${esc(l.id)}">View public page</a><button class="btn btn-ghost" data-status="paused" type="button">Pause listing</button><button class="btn btn-primary" data-status="filled" type="button">Mark as filled</button><button class="btn btn-ghost sl-danger" data-delete type="button">Delete listing</button></p><p class="sl-msg" id="slActMsg" hidden></p></div>${messagesView()}</div>`;
+  };
   const paint = () => {
+    // Free listings get a small dashboard: the listing, its messages and the upgrade offer.
+    if (data.tier === "free" && !data.paidAt && ["live", "filled", "paused"].includes(l.status)) { dash.innerHTML = freeDash(); wireShare(dash); return; }
     // Nothing in the War Room opens until the listing has been paid for.
     if (!data.paidAt && ["pending_payment", "expired"].includes(l.status)) {
       dash.innerHTML = `<div class="wr"><div class="callout"><h2>Your War Room is locked</h2><p><strong>Already paid? Please don't pay again.</strong> It unlocks once your payment is confirmed and we'll email you. Reload this page to check.</p></div>${banners()}</div>`;

@@ -7,6 +7,7 @@ const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const PHOTO = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
 const MAX_PHOTO = 450000;
 const LIVE_DAYS = 60;
+const FREE_DAYS = 30; // free listings: public on the site, no War Room, no Facebook page post
 const EVENTS = ["view","calc_used","preview_open","cta_click","pay_click","form_open","form_submit"];
 export const PAYPAL_DEFAULT_BUSINESS = "michael.squinn8989@gmail.com";
 export const PAYPAL_DEFAULT_PRICE = 39;
@@ -177,7 +178,7 @@ const recordPayment = async (env, h, d, now, mark) => {
   let emailed = false;
   const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
   const r = await env.DB.prepare(
-    "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
+    "UPDATE sublease_listings SET tier='paid', status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
   )
     .bind(now, expires, d.txn, now, d.id)
     .run()
@@ -185,7 +186,7 @@ const recordPayment = async (env, h, d, now, mark) => {
   let hit = r?.meta?.changes === 1 ? d.id : null;
   if (!hit) {
     const r2 = await env.DB.prepare(
-      "UPDATE sublease_listings SET status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE pay_code=? AND txn_id IS NULL",
+      "UPDATE sublease_listings SET tier='paid', status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE pay_code=? AND txn_id IS NULL",
     )
       .bind(now, expires, d.txn, now, d.id)
       .run()
@@ -399,7 +400,7 @@ export async function handleSublease(request, env, path, h) {
       if (!ID.test(id)) return json({ error: "Invalid listing id." }, 400);
       const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
       const r = await env.DB.prepare(
-        "UPDATE sublease_listings SET status='live', paid_at=COALESCE(paid_at,?), expires_at=?, updated_at=? WHERE id=?",
+        "UPDATE sublease_listings SET tier='paid', status='live', paid_at=COALESCE(paid_at,?), expires_at=?, updated_at=? WHERE id=?",
       )
         .bind(now, expires, now, id)
         .run();
@@ -433,10 +434,10 @@ export async function handleSublease(request, env, path, h) {
     });
   }
 
-  // Student-created markets (schools we did not list). Only live listings count.
+  // Student-created markets (schools we did not list). A market stays once created; n counts live listings.
   if (path === "/api/sublease/markets" && request.method === "GET") {
     const { results } = await env.DB.prepare(
-      "SELECT market, MAX(market_name) name, MAX(json_extract(data_json,'$.school')) school, COUNT(*) n FROM sublease_listings WHERE status='live' AND market LIKE 'c-%' AND (expires_at IS NULL OR expires_at > ?) GROUP BY market ORDER BY name LIMIT 200",
+      "SELECT market, MAX(market_name) name, MAX(json_extract(data_json,'$.school')) school, SUM(CASE WHEN status='live' AND (expires_at IS NULL OR expires_at > ?) THEN 1 ELSE 0 END) n FROM sublease_listings WHERE status IN ('live','filled','paused','expired') AND market LIKE 'c-%' GROUP BY market ORDER BY name LIMIT 200",
     ).bind(now).all();
     return json({ items: results.map((r) => ({ id: r.market, name: r.name, school: r.school, n: r.n })) });
   }
@@ -504,31 +505,37 @@ export async function handleSublease(request, env, path, h) {
         payCode = raw.payCode; // payment still being confirmed: the listing goes live the moment it is
       }
     }
-    const expiresAt = paidCredit ? new Date(Date.now() + LIVE_DAYS * 86400000).toISOString() : null;
+    // Free tier: no payment code, the student chose "list for free". Live right away for FREE_DAYS; paying later upgrades it.
+    const isFree = raw.free === true && !paidCredit && !payCode;
+    if (isFree) {
+      const open = await env.DB.prepare("SELECT COUNT(*) n FROM sublease_listings WHERE owner_email=? AND tier='free' AND status='live' AND expires_at > ?").bind(data.ownerEmail, now).first().catch(() => null);
+      if ((open?.n || 0) >= 2) throw fail("You already have free listings live. Upgrade one to the War Room, or wait until one ends.", 409);
+    }
+    const expiresAt = paidCredit ? new Date(Date.now() + LIVE_DAYS * 86400000).toISOString() : isFree ? new Date(Date.now() + FREE_DAYS * 86400000).toISOString() : null;
     await env.DB.batch([
       env.DB.prepare(
-        "INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?)",
-      ).bind(id, await h.digest(token), paidCredit ? "live" : "pending_payment", data.market, data.marketName, data.ownerEmail, JSON.stringify(data), now, now, expiresAt),
+        "INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,expires_at,tier) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+      ).bind(id, await h.digest(token), paidCredit || isFree ? "live" : "pending_payment", data.market, data.marketName, data.ownerEmail, JSON.stringify(data), now, now, expiresAt, isFree ? "free" : "paid"),
       ...(paidCredit ? [env.DB.prepare("UPDATE sublease_listings SET paid_at=?, txn_id=? WHERE id=?").bind(now, paidCredit.txn_id, id)] : payCode ? [env.DB.prepare("UPDATE sublease_listings SET pay_code=? WHERE id=?").bind(payCode, id)] : []),
       ...photos.map((p, i) =>
         env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(id, i, p),
       ),
     ]);
     await h.notify?.(
-      (data.market.startsWith("c-") ? "NEW MARKET: " : "") + "New Sublease War Room listing — " + data.marketName + " (" + id + ")",
-      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode ? payCode + " or " + id : id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
+      (data.market.startsWith("c-") ? "NEW MARKET: " : "") + (isFree ? "New FREE listing — " : "New Sublease War Room listing — ") + data.marketName + " (" + id + ")",
+      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (isFree ? "\n\nFREE listing. It is live on the site for " + FREE_DAYS + " days. No Facebook page post and no War Room unless they upgrade.\n" + SITE(env) + "/sublease-listing.html?id=" + id : paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode ? payCode + " or " + id : id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
     );
     if (paidCredit) await shareAlert(env, h, id);
     const manageUrl = SITE(env) + "/sublease-manage.html#" + id + "." + token;
     const emailed = await sendStudent(
       h,
       data.ownerEmail,
-      paidCredit ? "Your Sublease War Room is live" : "Your Sublease War Room listing is saved",
-      [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved. Your War Room unlocks and your listing goes live as soon as your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
-      paidCredit ? "Open my Sublease War Room" : "Check my listing",
+      isFree ? "Your free listing is live" : paidCredit ? "Your Sublease War Room is live" : "Your Sublease War Room listing is saved",
+      isFree ? ["Your free listing is live on the AstroPro Student Resource Center for " + FREE_DAYS + " days. Students can message you through the listing page, and you get an email each time.", "Want more eyes on it? Upgrade to the Sublease War Room and we post your listing from our AstroPro Facebook page into the student groups near your campus, and open your ready-to-post ads, flyers, landlord emails and 30-day game plan. You can upgrade any time from your dashboard.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."] : [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved. Your War Room unlocks and your listing goes live as soon as your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
+      isFree ? "Open my dashboard" : paidCredit ? "Open my Sublease War Room" : "Check my listing",
       manageUrl,
     );
-    return json({ ok: true, id, manageToken: token, live: !!paidCredit, emailed }, 201);
+    return json({ ok: true, id, manageToken: token, live: !!paidCredit || isFree, free: isFree, emailed }, 201);
   }
 
   if (path === "/api/sublease/nudge-off") {
@@ -630,6 +637,7 @@ export async function handleSublease(request, env, path, h) {
       boost: await env.DB.prepare("SELECT groups, last_at lastAt, note FROM sublease_boost WHERE listing_id=?").bind(row.id).first().catch(() => null),
       renewed: !!row.renewed,
       paidAt: row.paid_at,
+      tier: row.tier || "paid",
       expiresAt: row.expires_at,
       leads: results,
     });
@@ -785,8 +793,8 @@ export async function listingSharePage(env, id, html, site) {
 export async function customMarketPage(env, slug, template) {
   if (!/^[a-z0-9-]{2,58}$/.test(slug)) return null;
   const row = await env.DB.prepare(
-    "SELECT market_name name, json_extract(data_json,'$.school') school FROM sublease_listings WHERE market=? AND status='live' AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 1",
-  ).bind("c-" + slug, Date.now()).first();
+    "SELECT market_name name, json_extract(data_json,'$.school') school FROM sublease_listings WHERE market=? AND status IN ('live','filled','paused','expired') ORDER BY created_at DESC LIMIT 1",
+  ).bind("c-" + slug).first();
   if (!row) return null;
   const place = String(row.name || "");
   const school = String(row.school || row.name || "");

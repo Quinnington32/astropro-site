@@ -4689,3 +4689,5 @@ html.aid-big {
     border: 1px solid #999;
   }
 }
+
+.sl-quick [data-full]{display:none}.sl-linkbtn{background:none;border:0;padding:0;font:inherit;color:var(--link,#0b5cad);text-decoration:underline;cursor:pointer}.sl-upsell{margin:1rem 0;border:2px solid #e77b25}.sl-upsell ul{margin:.5rem 0 1rem 1.2rem}.sl-pay-note{margin:.5rem 0}

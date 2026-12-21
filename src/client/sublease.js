@@ -179,6 +179,28 @@ function startPage() {
     return url.href;
   };
   payBtn.href = buildPayUrl();
+  // Free first: the quick form is the front door. The War Room is offered after the listing is live.
+  let freeMode = false;
+  const submitBtn = $("button[type=submit]", form);
+  const setFree = (on) => {
+    freeMode = on;
+    form.classList.toggle("sl-quick", on);
+    const h2 = wrap.querySelector("h2"), p1 = wrap.querySelector("h2 + p");
+    if (on) {
+      h2.textContent = "List your place free";
+      p1.textContent = "About two minutes. Your listing goes live right away for 30 days and students can message you from it.";
+      submitBtn.textContent = "Publish my free listing";
+    } else {
+      h2.textContent = "Thank you! Now tell us about your place.";
+      p1.textContent = "This takes about five minutes. Your listing goes live for 60 days as soon as PayPal confirms your payment.";
+      submitBtn.textContent = "Publish my listing";
+    }
+    const pf = $("[data-sl-paidfirst]");
+    if (pf) pf.hidden = !on;
+  };
+  const enterFree = () => { gate.hidden = true; wrap.hidden = false; setFree(true); };
+  $("[data-sl-gofree]")?.addEventListener("click", () => { enterFree(); wrap.scrollIntoView({ behavior: "smooth", block: "start" }); });
+  $("[data-sl-gotopay]")?.addEventListener("click", () => { setFree(false); wrap.hidden = true; gate.hidden = false; gate.scrollIntoView({ behavior: "smooth", block: "start" }); });
   const sticky = $("[data-sl-sticky]");
   if (sticky) {
     const startEl = $("#start");
@@ -228,6 +250,7 @@ function startPage() {
   window.addEventListener("focus", recheck);
   setInterval(() => waiting || document.visibilityState !== "visible" || recheck(), 8000);
   const openForm = (scroll = true) => {
+    setFree(false);
     gate.hidden = true;
     wrap.hidden = false;
     try {
@@ -249,8 +272,9 @@ function startPage() {
       await paypalConfirmed;
       return openForm(true);
     }
+    if (!/[?&]code=/.test(location.search)) enterFree();
     const st = await creditStatus();
-    if (st.paid && !st.used) return openForm(/[?&]code=/.test(location.search) || location.hash === "#start");
+    if (st.paid && !st.used) { setFree(false); return openForm(/[?&]code=/.test(location.search) || location.hash === "#start"); }
     if (st.used) {
       payCode = newCode();
       try {
@@ -281,9 +305,21 @@ function startPage() {
       market,
       marketName,
       photos,
-      payCode,
+      payCode: freeMode ? "" : payCode,
+      free: freeMode,
       consent: $("#slConsent").checked,
     };
+    if (freeMode) {
+      // Quick form: fill what we did not ask for. The student can edit nothing here that the listing page does not already show.
+      const place = String(fd.school || "").trim() || marketName || "campus";
+      const beds = Number(fd.bedrooms);
+      const kind = { sublease: "sublease", relet: "relet", assignment: "lease takeover" }[fd.type] || "sublease";
+      body.title = `${beds === 0 ? "Studio" : beds + "-bedroom"} ${kind} near ${place}`.slice(0, 120);
+      body.area = `Near ${place}`.slice(0, 150);
+      body.permission = "not-asked";
+      body.furnished = "partly";
+      body.utilities = "some";
+    }
     const btn = $("button[type=submit]", form);
     btn.disabled = true;
     try {
@@ -292,23 +328,43 @@ function startPage() {
       try {
         localStorage.setItem("astropro.sublease." + out.id, out.manageToken);
       } catch {}
-      showSuccess(out.id, link, out.live, out.emailed, body.ownerEmail);
+      showSuccess(out.id, link, out.live, out.emailed, body.ownerEmail, freeMode, out.manageToken);
     } catch (e) {
       say(msg, e.message);
       btn.disabled = false;
     }
   });
-  function showSuccess(id, link, live, emailed, email) {
+  function showSuccess(id, link, live, emailed, email, free, token) {
     const box = $("#slSuccess");
-    $("[data-sl-live]").hidden = !live;
+    $("[data-sl-live]").hidden = !live || !!free;
+    $("[data-sl-free-live]").hidden = !free;
     $("[data-sl-confirming]").hidden = !!live;
+    $("[data-sl-paidnext]").hidden = !!free;
+    $("[data-sl-h]").textContent = free ? "Your free listing is live!" : "You're in!";
+    const up = $("[data-sl-upsell]");
+    if (up) {
+      up.hidden = !free;
+      if (free) {
+        const u = new URL("https://www.paypal.com/cgi-bin/webscr");
+        u.searchParams.set("cmd", "_xclick");
+        u.searchParams.set("business", payBtn.dataset.business);
+        u.searchParams.set("item_name", "AstroPro Sublease War Room: Facebook page post, group shares, 60-day listing");
+        u.searchParams.set("item_number", id);
+        u.searchParams.set("amount", Number(payBtn.dataset.price).toFixed(2));
+        u.searchParams.set("currency_code", "USD");
+        u.searchParams.set("no_shipping", "1");
+        u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + token);
+        u.searchParams.set("cancel_return", location.origin + "/sublease-manage.html#" + id + "." + token);
+        $("[data-sl-upgrade]").href = u.href;
+      }
+    }
     $("[data-sl-ref]").textContent = id;
     $("[data-sl-emailed]").hidden = !emailed;
     $("[data-sl-notemailed]").hidden = !!emailed;
     $("[data-sl-email]").textContent = email || "";
     $("[data-sl-manage]").href = link;
     $("[data-sl-manage-url]").value = new URL(link, location.href).href;
-    try {
+    if (!free) try {
       localStorage.removeItem(CODE_KEY);
     } catch {}
     wrap.hidden = false;

@@ -65,6 +65,7 @@ before(async () => {
     "migrations/0015_scheduled_mail.sql",
     "migrations/0016_sublease_progress.sql",
     "migrations/0019_app_accounts.sql",
+    "migrations/0020_free_tier.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1230,4 +1231,41 @@ test("app review sign-in works only with the configured reviewer email and code"
   assert.equal((await verify("reviewer@example.com", "000000")).status, 400);
   assert.equal((await verify("reviewer@example.com", "424242")).status, 200);
   assert.equal((await verify("someone.else@example.com", "424242")).status, 400);
+});
+
+test("sublease free tier: live at once for 30 days, two per email, upgrades to paid", async () => {
+  const photo = "data:image/jpeg;base64," + "A".repeat(200);
+  const api = (path, init = {}) =>
+    mf.dispatchFetch(origin + "/api/sublease" + path, {
+      ...init,
+      headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.91", ...(init.headers || {}) },
+    });
+  const body = (n) => JSON.stringify({
+    free: true, market: "c-free-tier-town", marketName: "Free Tier Town, TX", school: "Free Tier U", area: "Near Free Tier U",
+    title: "2-bedroom sublease near Free Tier U", description: "A sunny two bedroom close to campus.",
+    ownerName: "Fran", ownerEmail: "fran@example.com", permission: "not-asked", type: "sublease",
+    furnished: "partly", utilities: "some", startDate: "2027-05-15", endDate: "2027-08-15",
+    rent: 800 + n, bedrooms: 2, bathrooms: 1, photos: [photo], consent: true,
+  });
+  const a = await api("/listings", { method: "POST", body: body(0) });
+  assert.equal(a.status, 201);
+  const made = await a.json();
+  assert.equal(made.live, true);
+  // public right away, no payment
+  assert.equal((await api("/listings/" + made.id)).status, 200);
+  const mine = await (await api("/manage/" + made.id, { headers: { "x-manage-token": made.manageToken } })).json();
+  assert.equal(mine.tier, "free");
+  assert.equal(mine.paidAt, null);
+  const days = (new Date(mine.expiresAt).getTime() - Date.now()) / 86400000;
+  assert.ok(days > 29 && days <= 30.01, "free listings last 30 days");
+  // its market exists
+  assert.ok((await (await api("/markets")).json()).items.some((m) => m.id === "c-free-tier-town"));
+  assert.equal((await api("/listings", { method: "POST", body: body(1) })).status, 201);
+  assert.equal((await api("/listings", { method: "POST", body: body(2) })).status, 409);
+  // an owner unlock upgrades it to the paid War Room
+  const act = await mf.dispatchFetch(origin + "/api/admin/sublease/activate", { method: "POST", headers: { "Content-Type": "application/json", Authorization: "Bearer " + token }, body: JSON.stringify({ id: made.id }) });
+  assert.equal((await act.json()).ok, true);
+  const up = await (await api("/manage/" + made.id, { headers: { "x-manage-token": made.manageToken } })).json();
+  assert.equal(up.tier, "paid");
+  assert.ok(up.paidAt);
 });
