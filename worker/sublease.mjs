@@ -806,8 +806,8 @@ export async function customMarketPage(env, slug, template, kind = "housing") {
   if (!row) return null;
   const place = String(row.name || "");
   const school = String(row.school || row.name || "");
-  const city = place.split(",")[0].trim();
-  const st = (place.match(/,\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
+  const city = place.split(",")[0].replace(/\s+[A-Za-z]{2}$/, "").trim();
+  const st = (place.match(/[,\s]\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
   const stName = STATE_NAMES[st] || "";
   let page = template
     .replace('<meta name="robots" content="noindex, nofollow">', '<meta name="robots" content="index, follow">')
@@ -825,7 +825,7 @@ export async function customMarketPage(env, slug, template, kind = "housing") {
       "SELECT id, json_extract(data_json,'$.title') title, json_extract(data_json,'$.rent') rent, json_extract(data_json,'$.bedrooms') beds, json_extract(data_json,'$.type') type, json_extract(data_json,'$.startDate') s, json_extract(data_json,'$.endDate') e FROM sublease_listings WHERE market=? AND status='live' AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 12",
     ).bind(market, nowIso).all();
     const { results: sib } = st
-      ? await env.DB.prepare("SELECT DISTINCT market, market_name name FROM sublease_listings WHERE market LIKE 'c-%' AND market<>? AND market_name LIKE ? AND status IN ('live','filled','paused','expired') LIMIT 8").bind(market, "%, " + st).all()
+      ? await env.DB.prepare("SELECT DISTINCT market, market_name name FROM sublease_listings WHERE market LIKE 'c-%' AND market<>? AND (market_name LIKE ? OR market_name LIKE ?) AND status IN ('live','filled','paused','expired') LIMIT 8").bind(market, "%, " + st, "% " + st).all()
       : { results: [] };
     const rents = ls.map((l) => Number(l.rent)).filter((n) => n > 0);
     const n = ls.length;
@@ -894,8 +894,8 @@ const studentMarkets = async (env) => {
     "SELECT market, MAX(market_name) name, MAX(json_extract(data_json,'$.school')) school FROM sublease_listings WHERE market LIKE 'c-%' AND status IN ('live','filled','paused','expired') GROUP BY market ORDER BY name LIMIT 300",
   ).all().catch(() => ({ results: [] }));
   return results.filter((r) => /^c-[a-z0-9-]{2,58}$/.test(r.market)).map((r) => {
-    const name = String(r.name || ""), st = (name.match(/,\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
-    return { slug: String(r.market).slice(2), name, school: String(r.school || name), st, city: name.split(",")[0].trim() };
+    const name = String(r.name || ""), st = (name.match(/[,\s]\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
+    return { slug: String(r.market).slice(2), name, school: String(r.school || name), st, city: name.split(",")[0].replace(/\s+[A-Za-z]{2}$/, "").trim() };
   });
 };
 export async function injectStudentMarkets(env, path, html) {
