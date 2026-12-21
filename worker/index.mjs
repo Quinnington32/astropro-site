@@ -1,7 +1,7 @@
 import { marketLinks } from "./market-links.mjs";
 import { subleaseRedirects } from "./sublease-redirects.mjs";
 import { handleApp } from "./app.mjs";
-import { handleSublease, customMarketPage, customMarketFiles, runSubleaseJobs, listingSharePage } from "./sublease.mjs";
+import { handleSublease, injectStudentMarkets, customMarketPage, customMarketFiles, runSubleaseJobs, listingSharePage } from "./sublease.mjs";
 const PREFIX = "/studentresourcecenter";
 const ALIAS_HOSTS = [
   "www.astroprostudentresourcecenter.com",
@@ -895,6 +895,14 @@ export async function handleRequest(request, env) {
       status: 404,
       headers: fallback.headers,
     });
+  }
+  if (response.status === 200 && request.method === "GET" && env.DB && /^\/(housing|sublease-by-school|student-housing-[a-z-]+)(\.html)?$/.test(path)) {
+    const html = await response.text();
+    const out = await injectStudentMarkets(env, path, html);
+    const h = new Headers(response.headers);
+    h.delete("content-length");
+    h.set("cache-control", "public, max-age=300");
+    response = new Response(out, { status: 200, headers: h });
   }
   // Asset redirects must remain inside the mounted application.
   const location = response.headers.get("location");

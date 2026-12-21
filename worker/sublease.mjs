@@ -1,5 +1,5 @@
 // Sublease War Room API. Self-contained; index.mjs passes in its shared helpers.
-import { PLAN, TIPS } from "../src/client/war-room-data.js";
+import { PLAN, TIPS, platformList } from "../src/client/war-room-data.js";
 import { stateNotes, defaultStateNote } from "../src/data/sublease-extra.mjs";
 const ID = /^[a-z0-9]{12}$/;
 const MARKET = /^[a-z0-9-]{2,60}$/;
@@ -845,7 +845,16 @@ export async function customMarketPage(env, slug, template, kind = "housing") {
     const other = kind === "housing"
       ? `<li><a href="sublease-${slug}.html">Sublease and lease takeover guide for ${htmlEsc(school)}</a></li>`
       : `<li><a href="housing-${slug}.html">Student housing near ${htmlEsc(school)}</a></li>`;
-    const block = `<section class="wrap prose" id="market-snapshot"><h2>${kind === "housing" ? "Student housing" : "Subleases and lease takeovers"} near ${htmlEsc(school)}: what is available now</h2><p>${htmlEsc(facts)} Listings come from students who are moving out and need someone to take over, so they are often priced to move. Tour in person or on live video, and get the landlord's approval in writing before any money changes hands.</p>${items ? `<ul class="link-grid">${items}</ul>` : ""}<p><a href="sublease-war-room.html?market=${htmlEsc(market)}">List your place near ${htmlEsc(school)}</a> and we will help you reach students in ${htmlEsc(where)}.</p>${stName ? `<h3>${htmlEsc(stName)} renter rules to know</h3>${paras}<p class="source-note">General information, not legal advice.</p>` : ""}<h3>More to explore</h3><ul class="link-grid">${other}${hub}${sibs}<li><a href="sublease-by-school.html">Sublease pages by school</a></li><li><a href="housing.html">Every student housing market</a></li></ul></section>`;
+    const q = encodeURIComponent(school);
+    const wanted = ["marketplace", "craigslist", "zillow", "zumper", "sublet", "uloop", "reddit", "roomster", "furnished"];
+    const plats = platformList({ marketName: place, school }, "").filter((x) => wanted.includes(x.id));
+    const ext = (u, t) => `<li><a href="${htmlEsc(u)}" target="_blank" rel="noopener nofollow">${htmlEsc(t)}</a></li>`;
+    const findLinks =
+      ext("https://www.facebook.com/search/groups/?q=" + encodeURIComponent(school + " housing sublease"), `Facebook housing groups near ${school}`) +
+      ext("https://www.google.com/search?q=" + encodeURIComponent(school + " off campus housing office"), `${school} off-campus housing office`) +
+      plats.map((x) => ext(x.look, x.lookLabel + " (" + x.name + ")")).join("") +
+      `<li><a href="school-resources.html?school=${q}&amp;topic=housing">Campus housing resources for ${htmlEsc(school)}</a></li>`;
+    const block = `<section class="wrap prose" id="market-snapshot"><h2>${kind === "housing" ? "Student housing" : "Subleases and lease takeovers"} near ${htmlEsc(school)}: what is available now</h2><p>${htmlEsc(facts)} Listings come from students who are moving out and need someone to take over, so they are often priced to move. Tour in person or on live video, and get the landlord's approval in writing before any money changes hands.</p>${items ? `<ul class="link-grid">${items}</ul>` : ""}<p><a href="sublease-war-room.html?market=${htmlEsc(market)}">List your place near ${htmlEsc(school)}</a> and we will help you reach students in ${htmlEsc(where)}.</p>${stName ? `<h3>${htmlEsc(stName)} renter rules to know</h3>${paras}<p class="source-note">General information, not legal advice.</p>` : ""}<h3>Where students look near ${htmlEsc(school)}</h3><ul class="link-grid">${findLinks}</ul><h3>More to explore</h3><ul class="link-grid">${other}${hub}${sibs}<li><a href="sublease-by-school.html">Sublease pages by school</a></li><li><a href="housing.html">Every student housing market</a></li></ul></section>`;
     const anchor = kind === "housing" ? '<section class="wrap prose" id="local-guide">' : null;
     if (anchor && page.includes(anchor)) page = page.replace(anchor, block + anchor);
     else if (kind !== "housing" && /<section class="wrap prose" id="listings">[\s\S]*?<\/section>/.test(page)) page = page.replace(/(<section class="wrap prose" id="listings">[\s\S]*?<\/section>)/, "$1" + block);
@@ -877,6 +886,73 @@ export async function customMarketPage(env, slug, template, kind = "housing") {
     page = page.replace("</head>", ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`).join("") + "</head>");
   } catch {}
   return page;
+}
+
+// Student-created markets, merged into the static directory pages so they read like every other market.
+const studentMarkets = async (env) => {
+  const { results } = await env.DB.prepare(
+    "SELECT market, MAX(market_name) name, MAX(json_extract(data_json,'$.school')) school FROM sublease_listings WHERE market LIKE 'c-%' AND status IN ('live','filled','paused','expired') GROUP BY market ORDER BY name LIMIT 300",
+  ).all().catch(() => ({ results: [] }));
+  return results.filter((r) => /^c-[a-z0-9-]{2,58}$/.test(r.market)).map((r) => {
+    const name = String(r.name || ""), st = (name.match(/,\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
+    return { slug: String(r.market).slice(2), name, school: String(r.school || name), st, city: name.split(",")[0].trim() };
+  });
+};
+export async function injectStudentMarkets(env, path, html) {
+  try {
+    const ms = await studentMarkets(env);
+    if (!ms.length) return html;
+    const E = htmlEsc;
+    if (/^\/housing(\.html)?$/.test(path)) {
+      for (const m of ms) {
+        const href = "housing-" + m.slug + ".html";
+        if (html.includes('href="' + href + '"')) continue;
+        const card = `<a class="market-card" href="${href}" data-city="${E(m.name)}" data-state="${E(m.st)}" data-search="${E((m.name + " " + m.school + " " + m.st + " added by students").toLowerCase())}"><h2>${E(m.name)}</h2><span class="school">${E(m.school)}</span><span class="link">See available rentals \u2192</span></a>`;
+        const g = html.indexOf('data-state-group="' + m.st + '"');
+        if (m.st && g >= 0) {
+          const end = html.indexOf("</div></section>", g);
+          if (end >= 0) html = html.slice(0, end) + card + html.slice(end);
+        } else {
+          const last = html.lastIndexOf('data-state-group="');
+          const end = last >= 0 ? html.indexOf("</div></section>", last) : -1;
+          if (end >= 0) html = html.slice(0, end + 16) + `<section class="state-group" id="state-${E(m.st || "new")}" data-state-group="${E(m.st || "new")}"><h2 class="state-heading">${E(STATE_NAMES[m.st] || m.st || "Added by students")} <span>1</span></h2><div class="market-grid">${card}</div></section>` + html.slice(end + 16);
+        }
+      }
+      return html;
+    }
+    if (/^\/sublease-by-school(\.html)?$/.test(path)) {
+      for (const m of ms) {
+        const href = "sublease-" + m.slug + ".html";
+        if (html.includes('href="' + href + '"')) continue;
+        const li = `<li><a href="${href}">Sublease near ${E(m.school)} <span class="muted">(${E(m.name)})</span></a></li>`;
+        const h = m.st ? html.indexOf("<h3>" + m.st + "</h3>") : -1;
+        const end = h >= 0 ? html.indexOf("</ul>", h) : -1;
+        if (end >= 0) html = html.slice(0, end) + li + html.slice(end);
+        else {
+          const g = html.indexOf("<p>Guides:");
+          if (g >= 0) html = html.slice(0, g) + `<h3>${E(m.st || "More")}</h3><ul class="link-grid">${li}</ul>` + html.slice(g);
+        }
+      }
+      return html;
+    }
+    const hub = path.match(/^\/student-housing-([a-z-]+?)(\.html)?$/);
+    if (hub) {
+      const mine = ms.filter((m) => STATE_NAMES[m.st] && STATE_NAMES[m.st].toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") === hub[1]);
+      let added = 0;
+      for (const m of mine) {
+        const href = "housing-" + m.slug + ".html";
+        if (html.includes('href="' + href + '"')) continue;
+        const i = html.indexOf('<ul class="link-grid">');
+        const end = i >= 0 ? html.indexOf("</ul>", i) : -1;
+        if (end < 0) continue;
+        html = html.slice(0, end) + `<li><a href="${href}">${E(m.city)} student housing near ${E(m.school)}</a></li>` + html.slice(end);
+        added++;
+      }
+      if (added) html = html.replace(/(\d+)( campus markets? with apartments)/, (_, n, t) => { const c = Number(n) + added; return c + (c === 1 ? t.replace("markets", "market") : t.replace(/^ campus market\b(?!s)/, " campus markets")); });
+      return html;
+    }
+  } catch {}
+  return html;
 }
 
 // Pages for student-created markets, for the sitemap. A market stays once it has had a live listing.
