@@ -882,7 +882,7 @@ export async function handleRequest(request, env) {
       tplURL.pathname = cm[1] === "housing" ? "/market-template.html" : "/sublease-c-tplmarket.html";
       const tpl = await env.ASSETS.fetch(new Request(tplURL, request));
       if (tpl.status === 200) {
-        const page = await customMarketPage(env, cm[2], await tpl.text());
+        const page = await customMarketPage(env, cm[2], await tpl.text(), cm[1]);
         if (page)
           return new Response(page, {
             headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },

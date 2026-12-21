@@ -585,8 +585,8 @@ for (const [st, list] of stateGroups) {
 }
 // Template for markets that students add. The Worker fills in the tokens.
 {
-  const tpl = { id: "c-tplmarket", file: "market-template.html", school: "TPL_SCHOOL", place: "TPL_PLACE", description: "Students near TPL_SCHOOL share places, lease takeovers and subleases here. Check eligibility, commute, and availability directly with each property.", properties: [] };
-  emit(tpl.file, "Housing research in TPL_PLACE", "Explore property sources and housing search questions near TPL_SCHOOL in TPL_PLACE.", marketPageBody(tpl), { noindex: true });
+  const tpl = { id: "c-tplmarket", file: "market-template.html", school: "TPL_SCHOOL", place: "TPL_PLACE", description: "Students near TPL_SCHOOL share places, lease takeovers and subleases here.", properties: [] };
+  emit(tpl.file, "Housing research in TPL_PLACE", "Student housing near TPL_SCHOOL in TPL_PLACE: subleases, lease takeovers and local student groups.", marketPageBody(tpl), { noindex: true });
 }
 {
   const cityCount = {};

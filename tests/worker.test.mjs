@@ -38,6 +38,7 @@ before(async () => {
         { type: "ESModule", path: "worker/sublease.mjs" },
         { type: "ESModule", path: "worker/app.mjs" },
         { type: "ESModule", path: "src/client/war-room-data.js" },
+        { type: "ESModule", path: "src/data/sublease-extra.mjs" },
       ],
       modulesRoot: process.cwd(),
       compatibilityDate: "2026-10-01",

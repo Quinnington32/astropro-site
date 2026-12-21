@@ -1,5 +1,6 @@
 // Sublease War Room API. Self-contained; index.mjs passes in its shared helpers.
 import { PLAN, TIPS } from "../src/client/war-room-data.js";
+import { stateNotes, defaultStateNote } from "../src/data/sublease-extra.mjs";
 const ID = /^[a-z0-9]{12}$/;
 const MARKET = /^[a-z0-9-]{2,60}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -789,16 +790,26 @@ export async function listingSharePage(env, id, html, site) {
   return html;
 }
 
-// Build a full housing page for a school that a student added. Returns null when no live listing backs it.
-export async function customMarketPage(env, slug, template) {
+const STATE_NAMES = {AL:"Alabama",AK:"Alaska",AZ:"Arizona",AR:"Arkansas",CA:"California",CO:"Colorado",CT:"Connecticut",DE:"Delaware",DC:"Washington, DC",FL:"Florida",GA:"Georgia",HI:"Hawaii",ID:"Idaho",IL:"Illinois",IN:"Indiana",IA:"Iowa",KS:"Kansas",KY:"Kentucky",LA:"Louisiana",ME:"Maine",MD:"Maryland",MA:"Massachusetts",MI:"Michigan",MN:"Minnesota",MS:"Mississippi",MO:"Missouri",MT:"Montana",NE:"Nebraska",NV:"Nevada",NH:"New Hampshire",NJ:"New Jersey",NM:"New Mexico",NY:"New York",NC:"North Carolina",ND:"North Dakota",OH:"Ohio",OK:"Oklahoma",OR:"Oregon",PA:"Pennsylvania",RI:"Rhode Island",SC:"South Carolina",SD:"South Dakota",TN:"Tennessee",TX:"Texas",UT:"Utah",VT:"Vermont",VA:"Virginia",WA:"Washington",WV:"West Virginia",WI:"Wisconsin",WY:"Wyoming",AB:"Alberta",BC:"British Columbia",MB:"Manitoba",NB:"New Brunswick",NL:"Newfoundland and Labrador",NS:"Nova Scotia",NT:"Northwest Territories",ON:"Ontario",PE:"Prince Edward Island",QC:"Quebec",SK:"Saskatchewan",YT:"Yukon"};
+const money0 = (n) => "$" + Number(n).toLocaleString("en-US");
+const monthYear = (iso) => { try { return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); } catch { return ""; } };
+const typeWord = { sublease: "sublease", relet: "relet", assignment: "lease takeover" };
+
+// Build a full housing or sublease page for a school that a student added. Real listing data and state rules make each page its own page.
+// Returns null when no live listing backs it.
+export async function customMarketPage(env, slug, template, kind = "housing") {
   if (!/^[a-z0-9-]{2,58}$/.test(slug)) return null;
+  const market = "c-" + slug;
   const row = await env.DB.prepare(
     "SELECT market_name name, json_extract(data_json,'$.school') school FROM sublease_listings WHERE market=? AND status IN ('live','filled','paused','expired') ORDER BY created_at DESC LIMIT 1",
-  ).bind("c-" + slug).first();
+  ).bind(market).first();
   if (!row) return null;
   const place = String(row.name || "");
   const school = String(row.school || row.name || "");
-  return template
+  const city = place.split(",")[0].trim();
+  const st = (place.match(/,\s*([A-Za-z]{2})\s*$/) || [, ""])[1].toUpperCase();
+  const stName = STATE_NAMES[st] || "";
+  let page = template
     .replace('<meta name="robots" content="noindex, nofollow">', '<meta name="robots" content="index, follow">')
     .replace(/Housing research in /g, "Student housing and subleases in ")
     .replace(/sublease-c-tplmarket/g, "sublease-" + slug)
@@ -806,7 +817,66 @@ export async function customMarketPage(env, slug, template) {
     .replace(/market-template\.html/g, "housing-" + slug + ".html")
     .replace(/school=TPL_SCHOOL/g, "school=" + encodeURIComponent(school))
     .replace(/TPL_SCHOOL/g, htmlEsc(school))
-    .replace(/TPL_PLACE/g, htmlEsc(place));
+    .replace(/TPL_PLACE/g, htmlEsc(place))
+    .replace(/(Check eligibility, commute, and availability directly with each property\.)( \1)+/g, "$1");
+  try {
+    const nowIso = new Date().toISOString();
+    const { results: ls } = await env.DB.prepare(
+      "SELECT id, json_extract(data_json,'$.title') title, json_extract(data_json,'$.rent') rent, json_extract(data_json,'$.bedrooms') beds, json_extract(data_json,'$.type') type, json_extract(data_json,'$.startDate') s, json_extract(data_json,'$.endDate') e FROM sublease_listings WHERE market=? AND status='live' AND (expires_at IS NULL OR expires_at > ?) ORDER BY created_at DESC LIMIT 12",
+    ).bind(market, nowIso).all();
+    const { results: sib } = st
+      ? await env.DB.prepare("SELECT DISTINCT market, market_name name FROM sublease_listings WHERE market LIKE 'c-%' AND market<>? AND market_name LIKE ? AND status IN ('live','filled','paused','expired') LIMIT 8").bind(market, "%, " + st).all()
+      : { results: [] };
+    const rents = ls.map((l) => Number(l.rent)).filter((n) => n > 0);
+    const n = ls.length;
+    const where = `${city}${st ? ", " + st : ""}`;
+    const types = [...new Set(ls.map((l) => typeWord[l.type]).filter(Boolean))];
+    const facts = n
+      ? `${n} student listing${n === 1 ? " is" : "s are"} live near ${school} right now${rents.length ? (Math.min(...rents) === Math.max(...rents) ? `, at ${money0(rents[0])} a month` : `, with rents from ${money0(Math.min(...rents))} to ${money0(Math.max(...rents))} a month`) : ""}${types.length ? ` (${types.join(", ")})` : ""}.`
+      : `No student listings are live near ${school} right now. Check back soon, or list your own place.`;
+    const items = ls.map((l) => `<li><a href="sublease-listing.html?id=${htmlEsc(l.id)}">${htmlEsc(l.title || "Listing")} \u00b7 ${l.rent ? money0(l.rent) + "/mo" : ""}${l.s && l.e ? " \u00b7 " + htmlEsc(monthYear(l.s) + " to " + monthYear(l.e)) : ""}</a></li>`).join("");
+    const paras = (stateNotes[st]?.paras || [defaultStateNote(stName || "your state")]).map((p) => `<p>${htmlEsc(p)}</p>`).join("");
+    let hub = "";
+    if (stName) {
+      const file = "student-housing-" + stName.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + ".html";
+      try { const r = await env.ASSETS.fetch(new Request("https://assets.local/" + file)); if (r.status === 200) hub = `<li><a href="${file}">All student housing in ${htmlEsc(stName)}</a></li>`; } catch {}
+    }
+    const sibs = sib.map((x) => `<li><a href="housing-${htmlEsc(String(x.market).slice(2))}.html">Student housing in ${htmlEsc(x.name)}</a></li>`).join("");
+    const other = kind === "housing"
+      ? `<li><a href="sublease-${slug}.html">Sublease and lease takeover guide for ${htmlEsc(school)}</a></li>`
+      : `<li><a href="housing-${slug}.html">Student housing near ${htmlEsc(school)}</a></li>`;
+    const block = `<section class="wrap prose" id="market-snapshot"><h2>${kind === "housing" ? "Student housing" : "Subleases and lease takeovers"} near ${htmlEsc(school)}: what is available now</h2><p>${htmlEsc(facts)} Listings come from students who are moving out and need someone to take over, so they are often priced to move. Tour in person or on live video, and get the landlord's approval in writing before any money changes hands.</p>${items ? `<ul class="link-grid">${items}</ul>` : ""}<p><a href="sublease-war-room.html?market=${htmlEsc(market)}">List your place near ${htmlEsc(school)}</a> and we will help you reach students in ${htmlEsc(where)}.</p>${stName ? `<h3>${htmlEsc(stName)} renter rules to know</h3>${paras}<p class="source-note">General information, not legal advice.</p>` : ""}<h3>More to explore</h3><ul class="link-grid">${other}${hub}${sibs}<li><a href="sublease-by-school.html">Sublease pages by school</a></li><li><a href="housing.html">Every student housing market</a></li></ul></section>`;
+    const anchor = kind === "housing" ? '<section class="wrap prose" id="local-guide">' : null;
+    if (anchor && page.includes(anchor)) page = page.replace(anchor, block + anchor);
+    else if (kind !== "housing" && /<section class="wrap prose" id="listings">[\s\S]*?<\/section>/.test(page)) page = page.replace(/(<section class="wrap prose" id="listings">[\s\S]*?<\/section>)/, "$1" + block);
+    else page = page.replace("</main>", block + "</main>");
+    // Unique title, description and schema for search engines
+    const base = SITE(env);
+    const file = (kind === "housing" ? "housing-" : "sublease-") + slug + ".html";
+    const t1 = kind === "housing" ? `${place} Student Housing Near ${school}` : `${place} Sublease & Lease Takeover Near ${school}`;
+    const title = t1.length <= 68 ? t1 : kind === "housing" ? `${place} Student Housing & Subleases` : `${place} Sublease & Lease Takeover for Students`;
+    const lead = kind === "housing" ? `Student housing near ${school} in ${where}.` : `Sublease or lease takeover near ${school} in ${where}?`;
+    const mid = n ? ` ${n} listing${n === 1 ? "" : "s"} live${rents.length ? ` from ${money0(Math.min(...rents))}/mo` : ""}.` : "";
+    const tail = kind === "housing" ? " Subleases, lease takeovers and local student groups." : " List your place or find one with the Sublease War Room.";
+    const desc = (lead + mid + tail).slice(0, 200);
+    const tidy = (t) => htmlEsc(t);
+    page = page
+      .replace(/<title>[^<]*<\/title>/, `<title>${tidy(title)}</title>`)
+      .replace(/(<meta name="description" content=")[^"]*(")/, `$1${htmlEsc(desc)}$2`)
+      .replace(/(<meta property="og:title" content=")[^"]*(")/, `$1${tidy(title)}$2`)
+      .replace(/(<meta property="og:description" content=")[^"]*(")/, `$1${htmlEsc(desc)}$2`)
+      .replace(/(<meta name="twitter:title" content=")[^"]*(")/, `$1${tidy(title)}$2`)
+      .replace(/(<meta name="twitter:description" content=")[^"]*(")/, `$1${htmlEsc(desc)}$2`);
+    const faq = [...page.matchAll(/<details><summary>([^<]+)<\/summary><p>([^<]+)<\/p><\/details>/g)].map((m) => [m[1], m[2]]);
+    const dec = (t) => t.replace(/&amp;/g, "&").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">");
+    const ld = [
+      { "@context": "https://schema.org", "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "Student housing", item: base + "/housing.html" }, { "@type": "ListItem", position: 2, name: dec(title), item: base + "/" + file }] },
+      ...(faq.length ? [{ "@context": "https://schema.org", "@type": "FAQPage", mainEntity: faq.map(([q, a]) => ({ "@type": "Question", name: dec(q), acceptedAnswer: { "@type": "Answer", text: dec(a) } })) }] : []),
+      ...(n ? [{ "@context": "https://schema.org", "@type": "ItemList", name: `Student listings near ${school}`, itemListElement: ls.map((l, i) => ({ "@type": "ListItem", position: i + 1, name: l.title || "Listing", url: base + "/sublease-listing.html?id=" + l.id })) }] : []),
+    ];
+    page = page.replace("</head>", ld.map((o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, "\\u003c")}</script>`).join("") + "</head>");
+  } catch {}
+  return page;
 }
 
 // Pages for student-created markets, for the sitemap. A market stays once it has had a live listing.
