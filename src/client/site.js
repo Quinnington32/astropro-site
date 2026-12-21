@@ -221,6 +221,35 @@ function setupMarkets() {
     jump = $(".state-jump");
   const home = new Map(cards.map((c) => [c, c.parentElement]));
   const homeOrder = new Map(cards.map((c, i) => [c, i]));
+  // Schools that students added show up in the same list, search and state groups as the built-in markets.
+  const addStudentMarkets = (items) => {
+    const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+    for (const m of items || []) {
+      const href = "housing-" + String(m.id).slice(2) + ".html";
+      if (cards.some((c) => c.getAttribute("href") === href)) continue;
+      const st = ((/[,\s]([A-Za-z]{2})$/.exec(String(m.name).trim()) || [])[1] || "").toUpperCase();
+      const a = document.createElement("a");
+      a.className = "market-card";
+      a.href = href;
+      a.dataset.city = m.name;
+      a.dataset.state = st;
+      a.dataset.search = `${m.name} ${m.school || ""} ${st} added by students`.toLowerCase();
+      a.innerHTML = `<h2>${esc(m.name)}</h2><span class="school">${esc(m.school || "")}</span><span class="link">See available rentals →</span>`;
+      let group = groups.querySelector(`[data-state-group="${st || "new"}"]`);
+      if (!group) {
+        group = document.createElement("section");
+        group.className = "state-group";
+        group.dataset.stateGroup = st || "new";
+        group.innerHTML = `<h2 class="state-heading">${st ? esc(st) : "Added by students"} <span>0</span></h2><div class="market-grid"></div>`;
+        groups.append(group);
+      }
+      const grid = group.querySelector(".market-grid");
+      grid.append(a);
+      cards.push(a);
+      home.set(a, grid);
+      homeOrder.set(a, 1e6 + cards.length);
+    }
+  };
   function apply() {
     const terms = search.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
     let n = 0;
@@ -256,6 +285,14 @@ function setupMarkets() {
   search.addEventListener("input", apply);
   sort.addEventListener("change", apply);
   apply();
+  fetch("/api/sublease/markets")
+    .then((r) => (r.ok ? r.json() : { items: [] }))
+    .then(({ items }) => {
+      if (!(items || []).length) return;
+      addStudentMarkets(items);
+      apply();
+    })
+    .catch(() => {});
 }
 const savedKey = "astropro.src.saved.v1";
 let saved = new Set(),

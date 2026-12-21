@@ -451,7 +451,7 @@ const seoGood = (m) => !/^Colleges and universities near/.test(m.school) && (SEO
 const seoMarkets = markets.filter(seoGood);
 const seoFile = (m) => "sublease-" + m.id.replace(/^housing-/, "") + ".html";
 const seoPrimary = (m) => /^Colleges and universities near/.test(m.school) ? m.place.split(",")[0] : m.school.split(/ & |, /)[0];
-const seoIds = new Set(seoMarkets.map((m) => m.id));
+const seoIds = new Set([...seoMarkets.map((m) => m.id), "c-tplmarket"]); // the template market stands in for every student-created school
 const leaseFaq = [
   ["Can I get out of my apartment lease early?", "Usually yes, but it depends on your lease and your state. The common routes are a relet through the property, a sublease, a lease takeover (assignment), or paying an early termination fee. Read your lease first, then ask the landlord in writing which options they allow."],
   ["What is the cheapest way to get out of a lease?", "Often it is finding a qualified replacement tenant, because you stop paying rent as soon as someone else takes over. That can be a relet handled by the property, a lease takeover the landlord approves, or a sublease where you stay responsible on paper."],
@@ -460,9 +460,9 @@ const leaseFaq = [
   ["How fast can I find someone to take over my lease?", "It varies by market and season. Places priced fairly, with good photos, posted in the right student groups and shared widely tend to move fastest. Starting early, before the move-out date, helps a lot."],
 ];
 const stateCode = (m) => (m.place.match(/,\s*([A-Z]{2})$/) || [, ""])[1];
-const stateName = (m) => (stateNotes[stateCode(m)]?.name) || (m.place.split(",").pop().trim());
-const stateParas = (m) => stateNotes[stateCode(m)]?.paras || [defaultStateNote(m.place.split(",").pop().trim())];
-const seoSchoolPage = (m) => {
+const stateName = (m) => m.stateLabel || (stateNotes[stateCode(m)]?.name) || (m.place.split(",").pop().trim());
+const stateParas = (m) => m.stateParas || stateNotes[stateCode(m)]?.paras || [defaultStateNote(m.place.split(",").pop().trim())];
+const seoSchoolPage = (m, opts = {}) => {
   const name = seoPrimary(m);
   const props = m.properties.slice(0, 6).map((p) => e(p.name));
   const faq = [
@@ -488,9 +488,14 @@ const seoSchoolPage = (m) => {
     `<section class="wrap prose"><p class="source-note">General information, not legal advice. Lease and tenant rules vary by state and by property.</p></section>` +
     "";
   const subTitle = (() => { const full = `${m.place} Sublease & Lease Takeover Near ${name}`; return full.length <= 68 ? full : `${m.place} Sublease & Lease Takeover for Students`; })();
-  emit(seoFile(m), subTitle, `Sublease or lease takeover near ${m.school} in ${m.place}? Find student subleases and relets, learn the local rules, or get out of your lease early with the Sublease War Room.`, body, { faq });
+  emit(seoFile(m), subTitle, `Sublease or lease takeover near ${m.school} in ${m.place}? Find student subleases and relets, learn the local rules, or get out of your lease early with the Sublease War Room.`, body, { faq, ...(opts.noindex ? { noindex: true } : {}) });
 };
 for (const m of seoMarkets) seoSchoolPage(m);
+// Template for schools students add themselves: the Worker fills in the real name for each one (see customMarketPage).
+seoSchoolPage(
+  { id: "c-tplmarket", file: "market-template.html", school: "TPL_SCHOOL", place: "TPL_PLACE", description: "Students near TPL_SCHOOL share places, lease takeovers and subleases here.", properties: [], stateLabel: "Local", stateParas: [defaultStateNote("your state")] },
+  { noindex: true },
+);
 emit(
   "sublease-by-school.html",
   "Sublease by school: relets and lease takeovers near campus",

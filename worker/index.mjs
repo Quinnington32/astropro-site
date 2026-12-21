@@ -876,13 +876,13 @@ export async function handleRequest(request, env) {
       return new Response(shared, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
   if (response.status === 404) {
-    const cm = path.match(/^\/housing-([a-z0-9-]{2,58})\.html$/);
+    const cm = path.match(/^\/(housing|sublease)-([a-z0-9-]{2,58})\.html$/);
     if (cm && env.DB) {
       const tplURL = new URL(assetURL);
-      tplURL.pathname = "/market-template.html";
+      tplURL.pathname = cm[1] === "housing" ? "/market-template.html" : "/sublease-c-tplmarket.html";
       const tpl = await env.ASSETS.fetch(new Request(tplURL, request));
       if (tpl.status === 200) {
-        const page = await customMarketPage(env, cm[1], await tpl.text());
+        const page = await customMarketPage(env, cm[2], await tpl.text());
         if (page)
           return new Response(page, {
             headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" },

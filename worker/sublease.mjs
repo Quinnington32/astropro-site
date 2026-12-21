@@ -801,6 +801,7 @@ export async function customMarketPage(env, slug, template) {
   return template
     .replace('<meta name="robots" content="noindex, nofollow">', '<meta name="robots" content="index, follow">')
     .replace(/Housing research in /g, "Student housing and subleases in ")
+    .replace(/sublease-c-tplmarket/g, "sublease-" + slug)
     .replace(/housing-tplmarket|c-tplmarket/g, "c-" + slug)
     .replace(/market-template\.html/g, "housing-" + slug + ".html")
     .replace(/school=TPL_SCHOOL/g, "school=" + encodeURIComponent(school))
@@ -812,7 +813,7 @@ export async function customMarketPage(env, slug, template) {
 export async function customMarketFiles(env) {
   if (!env.DB) return [];
   const { results } = await env.DB.prepare("SELECT DISTINCT market FROM sublease_listings WHERE market LIKE 'c-%' AND status IN ('live','filled','paused','expired') LIMIT 500").all().catch(() => ({ results: [] }));
-  return results.map((r) => "housing-" + String(r.market).slice(2) + ".html").filter((f) => /^housing-[a-z0-9-]{2,58}\.html$/.test(f));
+  return results.flatMap((r) => ["housing-", "sublease-"].map((p) => p + String(r.market).slice(2) + ".html")).filter((f) => /^(housing|sublease)-[a-z0-9-]{2,58}\.html$/.test(f));
 }
 
 // ---------- Student email, sign-in links and follow-up jobs ----------

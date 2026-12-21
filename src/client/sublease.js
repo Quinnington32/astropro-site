@@ -921,7 +921,7 @@ async function marketFeed() {
           }
         }
         const grid = $("#slNewMarketGrid");
-        if (grid && (items || []).length) {
+        if (grid && (items || []).length && !$("[data-markets]")) {
           grid.innerHTML = items
             .map((m) => `<a class="market-card" href="housing-${esc(m.id.slice(2))}.html"><h2>${esc(m.name)}</h2><span class="school">${esc(m.school || "")}</span><span class="link">Explore this market →</span></a>`)
             .join("");

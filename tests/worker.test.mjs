@@ -1266,6 +1266,16 @@ test("sublease free tier: live at once for 30 days, two per email, upgrades to p
   assert.match(mkPage, /content="index, follow"/);
   assert.doesNotMatch(mkPage, /noindex/);
   assert.ok((await customMarketFiles({ DB: db })).includes("housing-free-tier-town.html"));
+  assert.ok((await customMarketFiles({ DB: db })).includes("sublease-free-tier-town.html"));
+  // the sublease page for a student-created school is built from the template, with every placeholder filled in
+  const subTpl = await readFile("dist/sublease-c-tplmarket.html", "utf8").catch(() => null);
+  if (subTpl) {
+    const sub = await customMarketPage({ DB: db }, "free-tier-town", subTpl);
+    assert.doesNotMatch(sub, /TPL_|tplmarket/);
+    assert.match(sub, /rel="canonical" href="https:\/\/astroprostudentresourcecenter\.com\/sublease-free-tier-town\.html"/);
+    assert.match(sub, /Free Tier Town, TX/);
+    assert.match(sub, /content="index, follow"/);
+  }
   assert.equal((await api("/listings", { method: "POST", body: body(1) })).status, 201);
   assert.equal((await api("/listings", { method: "POST", body: body(2) })).status, 409);
   // an owner unlock upgrades it to the paid War Room
