@@ -328,6 +328,8 @@ function startPage() {
       try {
         localStorage.setItem("astropro.sublease." + out.id, out.manageToken);
       } catch {}
+      // Free listings go straight to the full War Room sales page, with their listing attached.
+      if (freeMode) { location.href = "sublease-upgrade.html#" + out.id + "." + out.manageToken; return; }
       showSuccess(out.id, link, out.live, out.emailed, body.ownerEmail, freeMode, out.manageToken);
     } catch (e) {
       say(msg, e.message);
@@ -995,3 +997,27 @@ managePage();
   }
   $("#slPreviewToggle")?.addEventListener("click", () => once("preview_open"));
 }
+
+// Upgrade page: the free listing the student just made is attached to the PayPal button.
+(() => {
+  const root = document.querySelector("[data-upgrade-page]");
+  if (!root) return;
+  const m = /^#([a-z0-9]{8,24})\.([A-Za-z0-9_-]{16,64})$/.exec(location.hash);
+  if (!m) return;
+  const [, id, token] = m;
+  const u = new URL("https://www.paypal.com/cgi-bin/webscr");
+  u.searchParams.set("cmd", "_xclick");
+  u.searchParams.set("business", root.dataset.business);
+  u.searchParams.set("item_name", "AstroPro Sublease War Room: Facebook page post, group shares, 60-day listing");
+  u.searchParams.set("item_number", id);
+  u.searchParams.set("amount", Number(root.dataset.price).toFixed(2));
+  u.searchParams.set("currency_code", "USD");
+  u.searchParams.set("no_shipping", "1");
+  u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + token);
+  u.searchParams.set("cancel_return", location.origin + "/sublease-upgrade.html#" + id + "." + token);
+  document.querySelectorAll("[data-upgrade-pay]").forEach((a) => (a.href = u.href));
+  document.querySelectorAll("[data-upgrade-dash]").forEach((a) => (a.href = "sublease-manage.html#" + id + "." + token));
+  const st = document.querySelector("[data-upgrade-status]");
+  if (st) st.hidden = false;
+  try { localStorage.setItem("astropro.sublease." + id, token); } catch {}
+})();

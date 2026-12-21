@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { randomUUID, createHash } from "node:crypto";
-import { customMarketPage, handleSublease } from "../worker/sublease.mjs";
+import { customMarketPage, customMarketFiles, handleSublease } from "../worker/sublease.mjs";
 import { validateSubmission, notifyPartnerCampaign, notifySubmission, buildRawEmail } from "../worker/index.mjs";
 let mf, db;
 const token = "local-test-only-secret-".repeat(3);
@@ -1260,6 +1260,12 @@ test("sublease free tier: live at once for 30 days, two per email, upgrades to p
   assert.ok(days > 29 && days <= 30.01, "free listings last 30 days");
   // its market exists
   assert.ok((await (await api("/markets")).json()).items.some((m) => m.id === "c-free-tier-town"));
+  // a student-created market is indexable and listed for the sitemap on its own
+  const tplHtml = '<meta name="robots" content="noindex, nofollow"><title>Housing research in TPL_PLACE</title>';
+  const mkPage = await customMarketPage({ DB: db }, "free-tier-town", tplHtml);
+  assert.match(mkPage, /content="index, follow"/);
+  assert.doesNotMatch(mkPage, /noindex/);
+  assert.ok((await customMarketFiles({ DB: db })).includes("housing-free-tier-town.html"));
   assert.equal((await api("/listings", { method: "POST", body: body(1) })).status, 201);
   assert.equal((await api("/listings", { method: "POST", body: body(2) })).status, 409);
   // an owner unlock upgrades it to the paid War Room

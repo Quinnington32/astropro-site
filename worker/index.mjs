@@ -1,7 +1,7 @@
 import { marketLinks } from "./market-links.mjs";
 import { subleaseRedirects } from "./sublease-redirects.mjs";
 import { handleApp } from "./app.mjs";
-import { handleSublease, customMarketPage, runSubleaseJobs, listingSharePage } from "./sublease.mjs";
+import { handleSublease, customMarketPage, customMarketFiles, runSubleaseJobs, listingSharePage } from "./sublease.mjs";
 const PREFIX = "/studentresourcecenter";
 const ALIAS_HOSTS = [
   "www.astroprostudentresourcecenter.com",
@@ -861,6 +861,15 @@ export async function handleRequest(request, env) {
         ? "/brand/index.html"
         : path;
   let response = await env.ASSETS.fetch(new Request(assetURL, request));
+  if (path === "/sitemap.xml" && response.status === 200 && request.method === "GET") {
+    const files = await customMarketFiles(env);
+    if (files.length) {
+      const root = (env.SITE_ORIGIN || "https://astroprostudentresourcecenter.com").replace(/\/$/, "") + "/";
+      const day = new Date().toISOString().slice(0, 10);
+      const xml = (await response.clone().text()).replace("</urlset>", files.map((f) => `<url><loc>${root}${f}</loc><lastmod>${day}</lastmod></url>`).join("") + "</urlset>");
+      return new Response(xml, { headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=900" } });
+    }
+  }
   if (path === "/sublease-listing.html" && response.status === 200 && env.DB && request.method === "GET") {
     const shared = await listingSharePage(env, url.searchParams.get("id"), await response.clone().text(), env.SITE_ORIGIN || "https://astroprostudentresourcecenter.com");
     if (shared)
