@@ -6,6 +6,7 @@
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,
+  "vars": { "WEEKLY_EMAIL": "on" },
   "workers_dev": true,
   "preview_urls": false,
   "routes": [
