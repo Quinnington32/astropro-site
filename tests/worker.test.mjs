@@ -1177,6 +1177,16 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   assert.equal(me.listing.id, "apppaidtest1");
 });
 
+test("flyer page renders for a live listing and 404s otherwise", async () => {
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind("flyertest01", "h", "live", "kent", "Kent, OH", "f@example.com", JSON.stringify({ title: "Room near <campus>", rent: 650, bedrooms: 3, bathrooms: 2, area: "The Quarters", startDate: "2027-01-10", endDate: "2027-07-31", incentiveFree: "month", incentiveFee: "covered" }), now, now, now).run();
+  const ok = await mf.dispatchFetch(origin + "/api/sublease/flyer/flyertest01");
+  assert.equal(ok.status, 200);
+  const html = await ok.text();
+  assert.match(html, /LeaseEscape/); assert.match(html, /First month free/); assert.match(html, /\$650/); assert.ok(!html.includes("<campus>"), "escaped");
+  assert.equal((await mf.dispatchFetch(origin + "/api/sublease/flyer/nope123456")).status, 404);
+});
+
 test("community: boosted members post and reply, links are blocked, team badge, hide and block work", async () => {
   const { createHash } = await import("node:crypto");
   const sha = (s) => createHash("sha256").update(s).digest("hex");

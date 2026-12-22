@@ -467,6 +467,40 @@ export async function handleSublease(request, env, path, h) {
     return json({ items: results.map((r) => ({ id: r.market, name: r.name, school: r.school, n: r.n })) });
   }
 
+  // Printable / shareable flyer for one live listing (LeaseEscape branded).
+  const fm = path.match(/^\/api\/sublease\/flyer\/([A-Za-z0-9_-]{6,40})$/);
+  if (fm && request.method === "GET") {
+    const row = await env.DB.prepare("SELECT * FROM sublease_listings WHERE id=? AND status='live' AND (expires_at IS NULL OR expires_at > ?)").bind(fm[1], now).first();
+    if (!row) return new Response("This listing is no longer available.", { status: 404, headers: { "content-type": "text/plain" } });
+    const d = JSON.parse(row.data_json || "{}");
+    const site = SITE(env);
+    const fmt = (v) => { const t = Date.parse(v); return t ? new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }) : ""; };
+    const FREE = { week: "1 week free", half: "Half a month free", month: "First month free", twomonths: "2 months free" };
+    const perks = [FREE[d.incentiveFree], d.incentiveFee === "covered" ? "Signing fee covered" : d.incentiveFee === "split" ? "Signing fee split" : "", d.incentiveOther].filter(Boolean);
+    const nPhotos = Math.min(Number((await env.DB.prepare("SELECT COUNT(*) n FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.n) || 0, 4);
+    const imgs = Array.from({ length: Math.max(nPhotos, 1) }, (_, i) => site + "/api/sublease/photo/" + row.id + "/" + i);
+    const title = htmlEsc(d.title || "Sublease"), where = htmlEsc([d.area, row.market_name].filter(Boolean).join(" · "));
+    const beds = d.bedrooms ? d.bedrooms + " bed" : "", baths = d.bathrooms ? d.bathrooms + " bath" : "";
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · LeaseEscape</title>
+<meta property="og:title" content="${title} · $${Number(d.rent) || ""}/mo"><meta property="og:description" content="${where}. Sublease on LeaseEscape."><meta property="og:image" content="${htmlEsc(imgs[0])}"><meta name="robots" content="noindex">
+<style>*{box-sizing:border-box}body{margin:0;background:#EEF1FB;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0B1030;display:flex;justify-content:center;padding:20px}
+.f{width:100%;max-width:520px;background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 18px 50px #0B103033}.top{background:#0B1030;color:#fff;padding:14px 22px;display:flex;justify-content:space-between;font-weight:700;letter-spacing:.3px}
+.top span:last-child{color:#8BE9FF;font-weight:600;font-size:13px}.g{display:grid;grid-template-columns:${nPhotos > 1 ? "1fr 1fr" : "1fr"};gap:3px}.g img{width:100%;aspect-ratio:${nPhotos > 1 ? "1/1" : "4/3"};object-fit:cover;display:block;${nPhotos === 3 ? "" : ""}}
+.b{padding:22px}.p{font-size:44px;font-weight:800;line-height:1}.p small{font-size:18px;color:#6B73A0;font-weight:600}h1{font-size:22px;margin:10px 0 4px}.m{color:#4A5280;font-size:15px;margin:2px 0}
+.perks{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.perks b{background:#FFF1E6;color:#B3430A;border-radius:999px;padding:7px 13px;font-size:14px}
+.cta{margin-top:16px;background:linear-gradient(135deg,#2442FF,#00B7E8);color:#fff;border-radius:18px;padding:16px;text-align:center;font-weight:700;font-size:17px;text-decoration:none;display:block}
+.fine{text-align:center;color:#6B73A0;font-size:12px;margin-top:12px}@media print{body{background:#fff;padding:0}.f{box-shadow:none}.np{display:none}}</style></head><body><div class="f">
+<div class="top"><span>LeaseEscape</span><span>Sublease for rent</span></div>
+<div class="g">${imgs.map((u) => '<img src="' + htmlEsc(u) + '" alt="">').join("")}</div>
+<div class="b"><div class="p">$${Number(d.rent) || "—"}<small>/mo</small></div><h1>${title}</h1>
+<div class="m">${where}</div><div class="m">${[beds, baths, d.furnished === "yes" ? "Furnished" : ""].filter(Boolean).join(" · ")}</div>
+<div class="m">${htmlEsc(fmt(d.startDate))} to ${htmlEsc(fmt(d.endDate))}</div>
+${perks.length ? '<div class="perks">' + perks.map((x) => "<b>" + htmlEsc(x) + "</b>").join("") + "</div>" : ""}
+<a class="cta" href="${htmlEsc(site + "/sublease-listing.html?id=" + row.id)}">Message the student</a>
+<div class="fine">Find more subleases near campus in the LeaseEscape app.</div></div></div></body></html>`;
+    return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+  }
+
   // Public browse
   if (path === "/api/sublease/listings" && request.method === "GET") {
     const market = clean(new URL(request.url).searchParams.get("market") || "", 60);
