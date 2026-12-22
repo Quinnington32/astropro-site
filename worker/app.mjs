@@ -190,9 +190,9 @@ export async function handleApp(request, env, path, h) {
       const { data, photos } = validateListing({ ...raw, ownerEmail: user.email });
       const id = [...crypto.getRandomValues(new Uint8Array(12))].map((x) => "abcdefghijklmnopqrstuvwxyz0123456789"[x % 36]).join("");
       const subscribed = await subscribedFor(env, user);
-      const now = new Date().toISOString(), expires = subscribed ? new Date(Date.now() + LIVE_DAYS * 86400000).toISOString() : null;
+      const now = new Date().toISOString(), expires = new Date(Date.now() + (subscribed ? LIVE_DAYS : 30) * 86400000).toISOString();
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), subscribed ? "live" : "pending_payment", data.market, data.marketName, user.email, JSON.stringify(data), now, now, subscribed ? now : null, expires),
+        env.DB.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at,expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?)").bind(id, await h.digest(rand(24)), "live", data.market, data.marketName, user.email, JSON.stringify(data), now, now, subscribed ? now : null, expires),
         ...photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(id, i, ph)),
       ]);
       await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "Posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");

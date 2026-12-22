@@ -1247,14 +1247,14 @@ test("app listing: saved unpaid, goes live when they subscribe; leads and blocks
   const made = await call(t1, "/api/app/listing", "POST", listing);
   assert.equal(made.status, 201);
   const l = (await made.json()).listing;
-  assert.equal(l.status, "pending_payment"); // not posted until they pay
+  assert.equal(l.status, "live"); // free listings go live right away for 30 days
   assert.equal(l.photos, 1);
   assert.equal((await (await call(t1, "/api/app/me")).json()).subscribed, false);
-  assert.equal(l.expiresAt, null);
+  assert.ok(Date.parse(l.expiresAt) > Date.now() + 25 * 86400000 && Date.parse(l.expiresAt) < Date.now() + 35 * 86400000);
   assert.match(l.url, /sublease-listing\.html\?id=/);
   await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", email).run();
   const live = (await (await call(t1, "/api/app/listing")).json()).listing;
-  assert.equal(live.status, "live"); // paying publishes it
+  assert.equal(live.status, "live"); // paying extends it
   assert.ok(Date.parse(live.expiresAt) > Date.now() + 50 * 86400000);
   assert.equal((await call(t1, "/api/app/listing", "POST", listing)).status, 409);
   const upd = await (await call(t1, "/api/app/listing/update", "POST", { rent: 675 })).json();
