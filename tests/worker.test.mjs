@@ -67,6 +67,7 @@ before(async () => {
     "migrations/0016_sublease_progress.sql",
     "migrations/0019_app_accounts.sql",
     "migrations/0020_free_tier.sql",
+    "migrations/0024_community.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1174,6 +1175,49 @@ test("app accounts: a paid War Room owner gets in without a new subscription", a
   const me = await (await mf.dispatchFetch(origin + "/api/app/me", { headers: { Authorization: "Bearer " + token } })).json();
   assert.equal(me.subscribed, true);
   assert.equal(me.listing.id, "apppaidtest1");
+});
+
+test("community: boosted members post and reply, links are blocked, team badge, hide and block work", async () => {
+  const { createHash } = await import("node:crypto");
+  const sha = (s) => createHash("sha256").update(s).digest("hex");
+  const login = async (em, code) => {
+    await db.prepare("INSERT OR REPLACE INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(em, sha(em + ":" + code), Date.now() + 600000).run();
+    return (await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email: em, code }) })).json()).token;
+  };
+  const call = (t, path, method = "GET", b) => mf.dispatchFetch(origin + path, { method, headers: { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.77", Authorization: "Bearer " + t }, body: b ? JSON.stringify(b) : undefined });
+  const member = await login("comm.member@example.com", "444444");
+  const free = await login("comm.free@example.com", "555555");
+  const team = await login("support@astroprostudentresourcecenter.com", "666666");
+  await db.prepare("INSERT INTO app_subscriptions (user_id,product,status,expires_at,updated_at) SELECT id,'sub','active',?,? FROM app_users WHERE email=?").bind(new Date(Date.now() + 86400000).toISOString(), "t", "comm.member@example.com").run();
+  // everyone can read the seeded team posts; only members can post
+  const feed = await (await call(free, "/api/app/community/posts")).json();
+  assert.ok(feed.posts.length >= 3); assert.equal(feed.canPost, false);
+  assert.ok(feed.posts[0].team && feed.posts[0].pinned);
+  assert.equal((await call(free, "/api/app/community/posts", "POST", { kind: "tip", body: "hello there everyone" })).status, 402);
+  // member posts; links and phone numbers are rejected
+  assert.equal((await call(member, "/api/app/community/posts", "POST", { kind: "working", body: "check https://evil.example" })).status, 400);
+  assert.equal((await call(member, "/api/app/community/posts", "POST", { kind: "working", body: "text me 555 123 4567" })).status, 400);
+  assert.equal((await call(member, "/api/app/community/posts", "POST", { kind: "bogus", body: "hello there" })).status, 400);
+  const made = await call(member, "/api/app/community/posts", "POST", { kind: "working", body: "Free first month got me 6 messages in a day" });
+  assert.equal(made.status, 201);
+  const { id } = await made.json();
+  // team replies with a badge; a reply bumps the count
+  assert.equal((await call(team, "/api/app/community/replies", "POST", { postId: id, body: "Love this. Keep answering fast." })).status, 201);
+  const thread = await (await call(member, "/api/app/community/thread?id=" + id)).json();
+  assert.equal(thread.replies.length, 1); assert.equal(thread.replies[0].team, true); assert.equal(thread.post.replies, 1); assert.equal(thread.post.mine, true);
+  // like toggles
+  assert.equal((await (await call(member, "/api/app/community/like", "POST", { postId: id })).json()).liked, true);
+  assert.equal((await (await call(member, "/api/app/community/like", "POST", { postId: id })).json()).liked, false);
+  // blocking an author hides their posts
+  const authorKey = (await (await call(free, "/api/app/community/posts")).json()).posts.find((p) => p.id === id).userKey;
+  await call(free, "/api/app/block", "POST", { key: "user:" + authorKey });
+  assert.ok(!(await (await call(free, "/api/app/community/posts")).json()).posts.some((p) => p.id === id));
+  // others cannot remove it, the team can
+  assert.equal((await call(free, "/api/app/community/hide", "POST", { id })).status, 402);
+  assert.equal((await call(team, "/api/app/community/hide", "POST", { id })).status, 200);
+  assert.ok(!(await (await call(team, "/api/app/community/posts")).json()).posts.some((p) => p.id === id));
+  // posts can be reported
+  assert.equal((await call(free, "/api/app/report", "POST", { kind: "post", targetId: id, reason: "spam" })).status, 200);
 });
 
 test("app listing: saved unpaid, goes live when they subscribe; leads and blocks work", async () => {

@@ -38,6 +38,8 @@ export async function verifyAppleToken(token, { aud, jwks, now = Date.now() }) {
   return { sub: String(claims.sub), email: claims.email ? String(claims.email).toLowerCase() : null };
 }
 
+const TEAM_DEFAULT = ["michael@goastropro.com", "mike.quinn8989@gmail.com", "michael.quinn8989@gmail.com", "support@astroprostudentresourcecenter.com"];
+const isTeam = (env, user) => !!user.email && (env.TEAM_EMAILS ? String(env.TEAM_EMAILS).toLowerCase().split(",").map((x) => x.trim()) : TEAM_DEFAULT).includes(user.email.toLowerCase());
 const appName = (env) => env.APP_NAME || "LeaseEscape";
 const newSession = async (env, h, userId) => {
   const token = rand(32);
@@ -273,10 +275,96 @@ export async function handleApp(request, env, path, h) {
       await env.DB.prepare("INSERT OR IGNORE INTO app_devices (user_id,token,platform,created_at) VALUES (?,?,?,?)").bind(user.id, token, platform, new Date().toISOString()).run();
       return h.json({ ok: true });
     }
+    // ---- Community: Sublease Experience Center & Chat ----
+    if (path.startsWith("/api/app/community/")) {
+      const KINDS = ["working", "notworking", "tip", "question", "win"];
+      const team = isTeam(env, user);
+      const urlq = new URL(request.url).searchParams;
+      const blockedRows = (await env.DB.prepare("SELECT blocked_key k FROM app_blocks WHERE user_id=? AND blocked_key LIKE 'user:%'").bind(user.id).all()).results || [];
+      const blocked = new Set(blockedRows.map((r) => r.k.slice(5)));
+      const shape = (r, liked) => ({ id: r.id, kind: r.kind, body: r.body, author: r.author, school: r.school || "", team: !!r.team, pinned: !!r.pinned, likes: r.like_count || 0, replies: r.reply_count || 0, liked: !!liked, mine: r.user_id === user.id, createdAt: r.created_at, userKey: r.user_id });
+      const author = async () => {
+        if (team) return { name: "LeaseEscape Team", school: "" };
+        const row = user.email ? await env.DB.prepare("SELECT json_extract(data_json,'$.ownerName') n, json_extract(data_json,'$.school') s FROM sublease_listings WHERE owner_email=? ORDER BY created_at DESC LIMIT 1").bind(user.email).first() : null;
+        const first = clean(String(row?.n || "").split(" ")[0], 30) || "Student";
+        return { name: first, school: clean(row?.s || "", 60) };
+      };
+      const checkBody = (text, max) => {
+        const t = clean(text, max);
+        if (t.length < 2) throw fail("Write a little more.");
+        if (!team && (/https?:\/\/|www\./i.test(t) || /[^\s@]+@[^\s@]+\.[a-z]{2,}/i.test(t) || /(\+?\d[\d\s().-]{8,}\d)/.test(t))) throw fail("For everyone's safety, don't share links, emails or phone numbers here.");
+        return t;
+      };
+      if (path === "/api/app/community/posts" && m === "GET") {
+        const kind = clean(urlq.get("kind") || "", 12);
+        const rows = (await env.DB.prepare("SELECT * FROM app_posts WHERE hidden=0 AND (?1='' OR kind=?1) ORDER BY pinned DESC, created_at DESC LIMIT 80").bind(kind).all()).results || [];
+        const mine = new Set(((await env.DB.prepare("SELECT post_id FROM app_post_likes WHERE user_id=?").bind(user.id).all()).results || []).map((r) => r.post_id));
+        return h.json({ posts: rows.filter((r) => !blocked.has(r.user_id)).slice(0, 50).map((r) => shape(r, mine.has(r.id))), canPost: team || (await subscribedFor(env, user)), team });
+      }
+      if (path === "/api/app/community/thread" && m === "GET") {
+        const id = clean(urlq.get("id") || "", 40);
+        const post = await env.DB.prepare("SELECT * FROM app_posts WHERE id=? AND hidden=0").bind(id).first();
+        if (!post) throw fail("That post is gone.", 404);
+        const reps = (await env.DB.prepare("SELECT * FROM app_post_replies WHERE post_id=? AND hidden=0 ORDER BY created_at ASC LIMIT 100").bind(id).all()).results || [];
+        const liked = await env.DB.prepare("SELECT 1 x FROM app_post_likes WHERE post_id=? AND user_id=?").bind(id, user.id).first();
+        return h.json({ post: shape(post, liked), replies: reps.filter((r) => !blocked.has(r.user_id)).map((r) => ({ id: r.id, body: r.body, author: r.author, school: r.school || "", team: !!r.team, mine: r.user_id === user.id, createdAt: r.created_at, userKey: r.user_id })) });
+      }
+      if (m === "POST") {
+        if (!team && !(await subscribedFor(env, user))) throw fail("The Experience Center is part of the Sublease Boost Package. Get it to join in.", 402);
+        const b = await body();
+        if (path === "/api/app/community/posts") {
+          if (!(await h.quota(env.DB, "cpost:" + user.id + ":" + day, 12, Date.now() + 86400000))) throw fail("That's plenty for today. Come back tomorrow.", 429);
+          const kind = clean(b.kind, 12);
+          if (!KINDS.includes(kind)) throw fail("Pick what kind of post this is.");
+          const text = checkBody(b.body, 600);
+          const a = await author();
+          const id = rand(8);
+          await env.DB.prepare("INSERT INTO app_posts (id,user_id,author,school,kind,body,team,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(id, user.id, a.name, a.school, kind, text, team ? 1 : 0, new Date().toISOString()).run();
+          if (!team) await h.notify?.("Community post: " + kind, a.name + (a.school ? " (" + a.school + ")" : "") + ":\n\n" + text + "\n\nPost id: " + id).catch?.(() => {});
+          return h.json({ id }, 201);
+        }
+        if (path === "/api/app/community/replies") {
+          if (!(await h.quota(env.DB, "creply:" + user.id + ":" + day, 60, Date.now() + 86400000))) throw fail("That's plenty for today. Come back tomorrow.", 429);
+          const postId = clean(b.postId, 40);
+          const post = await env.DB.prepare("SELECT id FROM app_posts WHERE id=? AND hidden=0").bind(postId).first();
+          if (!post) throw fail("That post is gone.", 404);
+          const text = checkBody(b.body, 400);
+          const a = await author();
+          await env.DB.batch([
+            env.DB.prepare("INSERT INTO app_post_replies (id,post_id,user_id,author,school,body,team,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(rand(8), postId, user.id, a.name, a.school, text, team ? 1 : 0, new Date().toISOString()),
+            env.DB.prepare("UPDATE app_posts SET reply_count=reply_count+1 WHERE id=?").bind(postId),
+          ]);
+          return h.json({ ok: true }, 201);
+        }
+        if (path === "/api/app/community/like") {
+          const postId = clean(b.postId, 40);
+          const had = await env.DB.prepare("SELECT 1 x FROM app_post_likes WHERE post_id=? AND user_id=?").bind(postId, user.id).first();
+          if (had) await env.DB.batch([env.DB.prepare("DELETE FROM app_post_likes WHERE post_id=? AND user_id=?").bind(postId, user.id), env.DB.prepare("UPDATE app_posts SET like_count=MAX(0,like_count-1) WHERE id=?").bind(postId)]);
+          else await env.DB.batch([env.DB.prepare("INSERT OR IGNORE INTO app_post_likes (post_id,user_id) VALUES (?,?)").bind(postId, user.id), env.DB.prepare("UPDATE app_posts SET like_count=like_count+1 WHERE id=?").bind(postId)]);
+          return h.json({ liked: !had });
+        }
+        if (path === "/api/app/community/hide") {
+          const id = clean(b.id, 40), type = b.type === "reply" ? "reply" : "post";
+          const tbl = type === "reply" ? "app_post_replies" : "app_posts";
+          const row = await env.DB.prepare("SELECT user_id FROM " + tbl + " WHERE id=?").bind(id).first();
+          if (!row) throw fail("Not found.", 404);
+          if (!team && row.user_id !== user.id) throw fail("You can only remove your own posts.", 403);
+          await env.DB.prepare("UPDATE " + tbl + " SET hidden=1 WHERE id=?").bind(id).run();
+          return h.json({ ok: true });
+        }
+        if (path === "/api/app/community/pin") {
+          if (!team) throw fail("Team only.", 403);
+          await env.DB.prepare("UPDATE app_posts SET pinned=? WHERE id=?").bind(b.pinned ? 1 : 0, clean(b.id, 40)).run();
+          return h.json({ ok: true });
+        }
+      }
+      throw fail("Not found.", 404);
+    }
+
     if (path === "/api/app/report" && m === "POST") {
       const b = await body();
       const kind = clean(b.kind, 20), targetId = clean(b.targetId, 80), reason = clean(b.reason, 500);
-      if (!["listing", "message", "user"].includes(kind) || !targetId || !reason) throw fail("Tell us what to report and why.");
+      if (!["listing", "message", "user", "post", "reply"].includes(kind) || !targetId || !reason) throw fail("Tell us what to report and why.");
       if (!(await h.quota(env.DB, "appreport:" + user.id + ":" + day, 20, Date.now() + 86400000))) throw fail("Too many reports today.", 429);
       await env.DB.prepare("INSERT INTO app_reports (id,reporter_id,kind,target_id,reason,created_at) VALUES (?,?,?,?,?,?)").bind(rand(8), user.id, kind, targetId, reason, new Date().toISOString()).run();
       await h.notify?.("App report: " + kind, kind + " " + targetId + "\n\n" + reason);
