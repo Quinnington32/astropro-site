@@ -920,6 +920,14 @@ test("sublease owner can edit listing details but not market or owner", async ()
   assert.equal(d.ownerEmail, "sam-edit@example.com");
 });
 
+test("market-counts endpoint lists live listing counts per market", async () => {
+  const r = await mf.dispatchFetch(origin + "/api/sublease/market-counts");
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.ok(Array.isArray(j.items));
+  for (const it of j.items) { assert.equal(typeof it.id, "string"); assert.equal(typeof it.n, "number"); }
+});
+
 test("sublease listing pages carry share tags with the listing photo", async () => {
   const { listingSharePage } = await import("../worker/sublease.mjs");
   const photo = "data:image/jpeg;base64," + "A".repeat(200);

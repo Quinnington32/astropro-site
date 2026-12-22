@@ -443,6 +443,14 @@ export async function handleSublease(request, env, path, h) {
     return json({ items: results.map((r) => ({ id: r.market, name: r.name, school: r.school, n: r.n })) });
   }
 
+  // Live listing count per market, for the app's city finder.
+  if (path === "/api/sublease/market-counts" && request.method === "GET") {
+    const { results } = await env.DB.prepare(
+      "SELECT market, MAX(market_name) name, MAX(json_extract(data_json,'$.school')) school, COUNT(*) n FROM sublease_listings WHERE status='live' AND (expires_at IS NULL OR expires_at > ?) GROUP BY market ORDER BY n DESC LIMIT 400",
+    ).bind(now).all();
+    return json({ items: results.map((r) => ({ id: r.market, name: r.name, school: r.school, n: r.n })) });
+  }
+
   // Public browse
   if (path === "/api/sublease/listings" && request.method === "GET") {
     const market = clean(new URL(request.url).searchParams.get("market") || "", 60);
