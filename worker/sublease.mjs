@@ -1135,6 +1135,25 @@ const shareAlert = async (env, h, id) => {
     );
   } catch {}
 };
+const nowD0 = () => new Date();
+// Builds the weekly progress email from the listing's own numbers. No market data, nothing invented.
+export const weeklyMail = async (env, r, site) => {
+  const d = JSON.parse(r.data_json || "{}");
+  const leads = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_leads WHERE listing_id=?").bind(r.id).first().catch(() => null))?.c || 0;
+  const watchers = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_watch WHERE market=?").bind(r.market).first().catch(() => null))?.c || 0;
+  const days = Math.max(1, Math.floor((Date.now() - Date.parse(r.created_at)) / 86400000));
+  const views = r.views || 0;
+  const tip = views < 10 ? "Few people have seen it. Add a short video tour or a perk like a free week, and repost it in your school's groups today."
+    : leads === 0 ? "People are looking but not messaging. A small perk or a slightly lower rent usually gets the first message."
+    : "People are writing to you. Reply fast, and ask when they want to move in.";
+  const lines = [
+    "Here's how your listing is doing after " + days + " days.",
+    views + " views and " + leads + " " + (leads === 1 ? "message" : "messages") + " so far." + (watchers ? " " + watchers + " " + (watchers === 1 ? "student has" : "students have") + " asked to hear about places near " + (d.school || r.market_name) + "." : ""),
+    tip,
+    "Already found someone? Mark your listing filled in the app so students stop messaging you. Reply to this email to stop these updates.",
+  ];
+  return { subject: "Your sublease this week: " + views + " views, " + leads + " " + (leads === 1 ? "message" : "messages"), lines, label: "Open your listing", url: site + "/sublease-listing.html?id=" + r.id };
+};
 export async function runSubleaseJobs(env, h) {
   if (!env.DB) return;
   const site = SITE(env);
@@ -1150,6 +1169,18 @@ export async function runSubleaseJobs(env, h) {
       await env.DB.prepare("UPDATE scheduled_mail SET sent_at=? WHERE id=?").bind(new Date().toISOString(), m.id).run().catch(() => null);
     }
   }
+  // Weekly progress email to listing owners. OFF until WEEKLY_EMAIL is set to "on" (the owner reviews the preview first).
+  if (env.WEEKLY_EMAIL === "on" && nowD0().getUTCHours() >= 15 && nowD0().getUTCHours() < 21) try {
+    const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
+    const { results: wk } = await env.DB.prepare(
+      "SELECT l.id, l.owner_email, l.market, l.market_name, l.views, l.created_at, l.data_json FROM sublease_listings l LEFT JOIN sublease_weekly w ON w.listing_id=l.id LEFT JOIN sublease_nudge n ON n.listing_id=l.id WHERE l.status='live' AND l.created_at < ? AND (w.last_sent IS NULL OR w.last_sent < ?) AND COALESCE(n.off,0)=0 AND l.owner_email IS NOT NULL LIMIT 4",
+    ).bind(cutoff, cutoff).all();
+    for (const r of wk) {
+      const mail = await weeklyMail(env, r, site);
+      const ok = await sendStudent(h, r.owner_email, mail.subject, mail.lines, mail.label, mail.url);
+      if (ok) await env.DB.prepare("INSERT INTO sublease_weekly (listing_id,last_sent) VALUES (?,?) ON CONFLICT(listing_id) DO UPDATE SET last_sent=excluded.last_sent").bind(r.id, new Date().toISOString()).run().catch(() => null);
+    }
+  } catch {}
   // City watchers: one email when a live listing first exists in the city they asked about
   try {
     const { results: ws } = await env.DB.prepare(

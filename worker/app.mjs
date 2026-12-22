@@ -86,7 +86,8 @@ const listingOut = async (env, row) => {
   const d = JSON.parse(row.data_json);
   const photos = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.c || 0;
   const leads = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_leads WHERE listing_id=?").bind(row.id).first())?.c || 0;
-  return { id: row.id, status: row.status, market: row.market, marketName: row.market_name, ...d, photos, leads, views: row.views || 0, shares: row.shares || 0, expiresAt: row.expires_at, url: (env.SITE_URL || "https://astroprostudentresourcecenter.com") + "/sublease-listing.html?id=" + row.id };
+  const watchers = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_watch WHERE market=?").bind(row.market).first().catch(() => null))?.c || 0;
+  return { id: row.id, status: row.status, market: row.market, marketName: row.market_name, ...d, photos, leads, watchers, views: row.views || 0, shares: row.shares || 0, expiresAt: row.expires_at, url: (env.SITE_URL || "https://astroprostudentresourcecenter.com") + "/sublease-listing.html?id=" + row.id };
 };
 
 export async function handleApp(request, env, path, h) {
