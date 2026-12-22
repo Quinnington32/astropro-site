@@ -68,6 +68,7 @@ before(async () => {
     "migrations/0019_app_accounts.sql",
     "migrations/0020_free_tier.sql",
     "migrations/0024_community.sql",
+    "migrations/0025_community_team_posts.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
