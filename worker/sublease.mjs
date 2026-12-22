@@ -72,7 +72,9 @@ export function validateListing(raw, opts = {}) {
     incentiveFree: clean(raw.incentiveFree, 12) || "none",
     incentiveFee: clean(raw.incentiveFee, 12) || "none",
     incentiveOther: clean(raw.incentiveOther, 120),
+    videoUrl: clean(raw.videoUrl, 300),
   };
+  if (out.videoUrl && !/^https:\/\/[^\s<>"']{4,280}$/i.test(out.videoUrl)) throw fail("Paste a video link that starts with https://");
   if (!["none", "week", "half", "month", "twomonths"].includes(out.incentiveFree)) out.incentiveFree = "none";
   if (!["none", "split", "covered"].includes(out.incentiveFee)) out.incentiveFee = "none";
   if (!MARKET.test(out.market) || !out.marketName)
@@ -166,6 +168,8 @@ const publicListing = (row, photoCount) => {
     incentiveFree: d.incentiveFree || "none",
     incentiveFee: d.incentiveFee || "none",
     incentiveOther: d.incentiveOther || "",
+    videoUrl: d.videoUrl || "",
+    schoolEmail: /\.edu$/i.test(row.owner_email || ""),
     photos: photoCount,
     createdAt: row.created_at,
   };
@@ -504,6 +508,17 @@ ${perks.length ? '<div class="perks">' + perks.map((x) => "<b>" + htmlEsc(x) + "
   }
 
   // Public browse
+  // "Tell me when a place goes up in my city": one email when the first live listing appears there.
+  if (path === "/api/sublease/watch" && request.method === "POST") {
+    const raw = await h.readJson(request);
+    const email = clean(raw.email, 254).toLowerCase(), market = clean(raw.market, 60).toLowerCase();
+    if (!EMAIL.test(email)) return json({ error: "Enter a valid email address." }, 400);
+    if (!MARKET.test(market)) return json({ error: "Choose a city." }, 400);
+    if (!(await h.quota(env.DB, "sublease-watch:" + ip + ":" + day, 10, Date.now() + 86400000))) return json({ error: "Too many requests. Try tomorrow." }, 429);
+    await env.DB.prepare("INSERT INTO sublease_watch (email,market,market_name,created_at) VALUES (?,?,?,?) ON CONFLICT(email,market) DO UPDATE SET notified_at=NULL").bind(email, market, clean(raw.marketName, 150), new Date().toISOString()).run();
+    return json({ ok: true });
+  }
+
   if (path === "/api/sublease/listings" && request.method === "GET") {
     const market = clean(new URL(request.url).searchParams.get("market") || "", 60);
     const args = [now];
@@ -1135,6 +1150,21 @@ export async function runSubleaseJobs(env, h) {
       await env.DB.prepare("UPDATE scheduled_mail SET sent_at=? WHERE id=?").bind(new Date().toISOString(), m.id).run().catch(() => null);
     }
   }
+  // City watchers: one email when a live listing first exists in the city they asked about
+  try {
+    const { results: ws } = await env.DB.prepare(
+      "SELECT w.email, w.market, w.market_name FROM sublease_watch w WHERE w.notified_at IS NULL AND EXISTS (SELECT 1 FROM sublease_listings l WHERE l.market=w.market AND l.status='live' AND (l.expires_at IS NULL OR l.expires_at > ?)) LIMIT 8",
+    ).bind(new Date().toISOString()).all();
+    for (const w of ws) {
+      const slug = String(w.market).replace(/^(housing-|c-)/, "");
+      const ok = await sendStudent(h, w.email, "A place just went up in " + (w.market_name || "your city"), [
+        "You asked us to tell you when a sublease or relet went up near " + (w.market_name || "your campus") + ".",
+        "One just did. Tap below to see photos, dates and the rent. Places can go fast, so message the student soon.",
+        "This is the only email you'll get about it. Always tour (in person or on video) and get the landlord's OK in writing before you send any money.",
+      ], "See what's new", site + "/sublease-" + slug + ".html");
+      if (ok) await env.DB.prepare("UPDATE sublease_watch SET notified_at=? WHERE email=? AND market=?").bind(new Date().toISOString(), w.email, w.market).run().catch(() => null);
+    }
+  } catch {}
   // Daily "today's 3 things" email (about 10am Central), live listings only, once per day, stops after day 30 or when the student opts out
   const nowD = new Date(), todayD = nowD.toISOString().slice(0, 10);
   if (nowD.getUTCHours() >= 15 && nowD.getUTCHours() < 21) try {

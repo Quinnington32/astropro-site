@@ -69,6 +69,7 @@ before(async () => {
     "migrations/0020_free_tier.sql",
     "migrations/0024_community.sql",
     "migrations/0025_community_team_posts.sql",
+    "migrations/0027_watch.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1186,6 +1187,22 @@ test("flyer page renders for a live listing and 404s otherwise", async () => {
   const html = await ok.text();
   assert.match(html, /LeaseEscape/); assert.match(html, /First month free/); assert.match(html, /\$650/); assert.ok(!html.includes("<campus>"), "escaped");
   assert.equal((await mf.dispatchFetch(origin + "/api/sublease/flyer/nope123456")).status, 404);
+});
+
+test("city watch: signup validates, and public listings expose video link and school-email flag", async () => {
+  const post = (b) => mf.dispatchFetch(origin + "/api/sublease/watch", { method: "POST", headers: { "Content-Type": "application/json", "CF-Connecting-IP": "198.51.100.77" }, body: JSON.stringify(b) });
+  assert.equal((await post({ email: "nope", market: "kent" })).status, 400);
+  assert.equal((await post({ email: "w@example.com", market: "BAD MARKET" })).status, 400);
+  assert.equal((await post({ email: "w@example.com", market: "kent-watch", marketName: "Kent" })).status, 200);
+  assert.equal((await post({ email: "w@example.com", market: "kent-watch", marketName: "Kent" })).status, 200);
+  const rows = await db.prepare("SELECT COUNT(*) c FROM sublease_watch WHERE market='kent-watch'").first();
+  assert.equal(rows.c, 1);
+  const now = new Date().toISOString();
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind("videotest001", "h", "live", "vidmkt", "Vid, OH", "kid@kent.edu", JSON.stringify({ title: "Room", rent: 600, videoUrl: "https://youtu.be/abc" }), now, now, now).run();
+  const j = await (await mf.dispatchFetch(origin + "/api/sublease/listings?market=vidmkt")).json();
+  assert.equal(j.items[0].videoUrl, "https://youtu.be/abc");
+  assert.equal(j.items[0].schoolEmail, true);
+  assert.ok(!JSON.stringify(j).includes("kid@kent.edu"), "email not exposed");
 });
 
 test("community: boosted members post and reply, links are blocked, team badge, hide and block work", async () => {

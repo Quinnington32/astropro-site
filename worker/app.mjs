@@ -220,7 +220,7 @@ export async function handleApp(request, env, path, h) {
         d.rent = rent;
       }
       if (b.fields && typeof b.fields === "object") {
-        const keys = ["title", "description", "area", "school", "furnished", "utilities", "startDate", "endDate", "rent", "deposit", "bedrooms", "bathrooms", "type", "permission", "ownerName", "ownerPhone", "incentiveFree", "incentiveFee", "incentiveOther"];
+        const keys = ["title", "description", "area", "school", "furnished", "utilities", "startDate", "endDate", "rent", "deposit", "bedrooms", "bathrooms", "type", "permission", "ownerName", "ownerPhone", "incentiveFree", "incentiveFee", "incentiveOther", "videoUrl"];
         const patch = {};
         for (const k of keys) if (b.fields[k] !== undefined) patch[k] = b.fields[k];
         const { data } = validateListing({ ...d, ...patch, ownerEmail: row.owner_email }, { keepPhotos: true });
