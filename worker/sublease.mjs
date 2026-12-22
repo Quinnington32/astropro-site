@@ -484,26 +484,60 @@ export async function handleSublease(request, env, path, h) {
     const nPhotos = Math.min(Number((await env.DB.prepare("SELECT COUNT(*) n FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.n) || 0, 4);
     const imgs = Array.from({ length: Math.max(nPhotos, 1) }, (_, i) => site + "/api/sublease/photo/" + row.id + "/" + i);
     const sty = new URL(request.url).searchParams.get("s");
-    const TH = { orange: ["#FF6A1A", "#FFFFFF", "linear-gradient(135deg,#FF9A3C,#FF6A1A)", "#FFF1E6"], clean: ["#FFFFFF", "#0B1030", "linear-gradient(135deg,#0B1030,#2B49FF)", "#EEF1FB"], navy: ["#0B1030", "#FFFFFF", "linear-gradient(135deg,#2442FF,#00B7E8)", "#FFF1E6"] }[sty] || ["#0B1030", "#FFFFFF", "linear-gradient(135deg,#2442FF,#00B7E8)", "#FFF1E6"];
+    // Themes: page bg, poster bg, ink, accent, accent text, band bg, band ink
+    const THEMES = {
+      navy: { bg: "#0B1030", paper: "#0B1030", ink: "#FFFFFF", sub: "#B8C2F0", acc: "#FF8A2B", accInk: "#0B1030", band: "linear-gradient(90deg,#FF9A3C,#FF6A1A)", bandInk: "#FFFFFF", chip: "#FFFFFF1F", line: "#FFFFFF2A", cta: "linear-gradient(135deg,#2442FF,#00B7E8)", ctaInk: "#fff", kick: "#8BE9FF" },
+      orange: { bg: "#FF6A1A", paper: "#FFF7EF", ink: "#2A1305", sub: "#7A4A2A", acc: "#0B1030", accInk: "#FFFFFF", band: "#0B1030", bandInk: "#FFD9B8", chip: "#FFE3CC", line: "#F3D4BC", cta: "#0B1030", ctaInk: "#fff", kick: "#C2410C" },
+      clean: { bg: "#EEF1FB", paper: "#FFFFFF", ink: "#0B1030", sub: "#4A5280", acc: "#2442FF", accInk: "#FFFFFF", band: "linear-gradient(90deg,#2442FF,#00B7E8)", bandInk: "#FFFFFF", chip: "#EEF1FB", line: "#E4E8F7", cta: "#0B1030", ctaInk: "#fff", kick: "#2442FF" },
+      pop: { bg: "#FFE14D", paper: "#FFFFFF", ink: "#111111", sub: "#444444", acc: "#111111", accInk: "#FFE14D", band: "#111111", bandInk: "#FFE14D", chip: "#FFF4B8", line: "#111111", cta: "#FF3B30", ctaInk: "#fff", kick: "#FF3B30" },
+    };
+    const T = THEMES[sty] || THEMES.navy;
     const title = htmlEsc(d.title || "Sublease"), where = htmlEsc([d.area, row.market_name].filter(Boolean).join(" · "));
     const beds = d.bedrooms ? d.bedrooms + " bed" : "", baths = d.bathrooms ? d.bathrooms + " bath" : "";
+    const startT = Date.parse(d.startDate), daysTo = startT ? Math.ceil((startT - Date.now()) / 86400000) : null;
+    const urgent = daysTo !== null && daysTo > 0 && daysTo <= 45 ? "Move in " + fmt(d.startDate) + ". Only " + daysTo + " day" + (daysTo === 1 ? "" : "s") + " away." : daysTo !== null && daysTo <= 0 ? "Available now. Move in this week." : "Available " + (fmt(d.startDate) || "soon") + ". Message today to hold it.";
+    const headline = perks[0] ? perks[0].toUpperCase() : "TAKE OVER MY LEASE";
+    const kick = perks[0] ? "Move-in deal" : "Sublease for rent";
+    const desc = htmlEsc(String(d.description || "").replace(/\s+/g, " ").slice(0, 260)) + (String(d.description || "").length > 260 ? "…" : "");
+    const facts = [beds, baths, d.furnished === "yes" ? "Furnished" : "", d.utilities === "all" ? "Utilities included" : d.utilities === "some" ? "Some utilities included" : ""].filter(Boolean);
+    const link = site + "/sublease-listing.html?id=" + row.id;
     const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · LeaseEscape</title>
-<meta property="og:title" content="${title} · $${Number(d.rent) || ""}/mo"><meta property="og:description" content="${where}. Sublease on LeaseEscape."><meta property="og:image" content="${htmlEsc(imgs[0])}"><meta name="robots" content="noindex">
-<style>*{box-sizing:border-box}body{margin:0;background:#EEF1FB;font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;color:#0B1030;display:flex;justify-content:center;padding:20px}
-.f{width:100%;max-width:520px;background:#fff;border-radius:28px;overflow:hidden;box-shadow:0 18px 50px #0B103033}.top{background:${TH[0]};color:${TH[1]};border-bottom:${sty === "clean" ? "1px solid #E4E8F7" : "0"};padding:14px 22px;display:flex;justify-content:space-between;font-weight:700;letter-spacing:.3px}
-.top span:last-child{color:#8BE9FF;font-weight:600;font-size:13px}.g{display:grid;grid-template-columns:${nPhotos > 1 ? "1fr 1fr" : "1fr"};gap:3px}.g img{width:100%;aspect-ratio:${nPhotos > 1 ? "1/1" : "4/3"};object-fit:cover;display:block;${nPhotos === 3 ? "" : ""}}
-.b{padding:22px}.p{font-size:44px;font-weight:800;line-height:1}.p small{font-size:18px;color:#6B73A0;font-weight:600}h1{font-size:22px;margin:10px 0 4px}.m{color:#4A5280;font-size:15px;margin:2px 0}
-.perks{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}.perks b{background:${TH[3]};color:#B3430A;border-radius:999px;padding:7px 13px;font-size:14px}
-.cta{margin-top:16px;background:${TH[2]};color:#fff;border-radius:18px;padding:16px;text-align:center;font-weight:700;font-size:17px;text-decoration:none;display:block}
-.fine{text-align:center;color:#6B73A0;font-size:12px;margin-top:12px}@media print{body{background:#fff;padding:0}.f{box-shadow:none}.np{display:none}}</style></head><body><div class="f">
-<div class="top"><span>LeaseEscape</span><span>Sublease for rent</span></div>
-<div class="g">${imgs.map((u) => '<img src="' + htmlEsc(u) + '" alt="">').join("")}</div>
-<div class="b"><div class="p">$${Number(d.rent) || "—"}<small>/mo</small></div><h1>${title}</h1>
-<div class="m">${where}</div><div class="m">${[beds, baths, d.furnished === "yes" ? "Furnished" : ""].filter(Boolean).join(" · ")}</div>
-<div class="m">${htmlEsc(fmt(d.startDate))} to ${htmlEsc(fmt(d.endDate))}</div>
-${perks.length ? '<div class="perks">' + perks.map((x) => "<b>" + htmlEsc(x) + "</b>").join("") + "</div>" : ""}
-<a class="cta" href="${htmlEsc(site + "/sublease-listing.html?id=" + row.id)}">Message the student</a>
-<div class="fine">Find more subleases near campus in the LeaseEscape app.</div></div></div></body></html>`;
+<meta property="og:title" content="${htmlEsc(perks[0] ? perks[0] + ": " : "")}${title} · $${Number(d.rent) || ""}/mo"><meta property="og:description" content="${where}. ${htmlEsc(urgent)}"><meta property="og:image" content="${htmlEsc(imgs[0])}"><meta name="robots" content="noindex">
+<style>*{box-sizing:border-box}body{margin:0;background:${T.bg};font-family:-apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:${T.ink};display:flex;justify-content:center;padding:20px}
+.f{width:100%;max-width:520px;background:${T.paper};border-radius:26px;overflow:hidden;box-shadow:0 22px 60px #0006;${sty === "pop" ? "border:4px solid #111;" : ""}}
+.top{display:flex;justify-content:space-between;align-items:center;padding:14px 20px;font-weight:800;letter-spacing:.4px;font-size:14px;color:${T.ink}}
+.top i{font-style:normal;color:${T.kick};font-weight:700;font-size:12px;letter-spacing:1.2px;text-transform:uppercase}
+.hero{position:relative}.hero .big{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}.ph{background:${T.band};min-height:120px;aspect-ratio:16/7 !important}
+.badge{position:absolute;right:14px;bottom:-26px;background:${T.acc};color:${T.accInk};border-radius:20px;padding:10px 18px;text-align:right;box-shadow:0 10px 24px #0004;transform:rotate(-2deg)}
+.badge b{display:block;font-size:40px;line-height:1;font-weight:900}.badge span{font-size:13px;font-weight:700;opacity:.9}
+.th{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:3px}.th img{width:100%;aspect-ratio:4/3;object-fit:cover;display:block}
+.band{background:${T.band};color:${T.bandInk};padding:20px 20px 16px;margin-top:${nPhotos > 1 ? "0" : "0"}}
+.band small{display:block;font-size:12px;font-weight:800;letter-spacing:1.6px;text-transform:uppercase;opacity:.85;margin-bottom:4px}
+.band h2{margin:0;font-size:${perks[0] && perks[0].length > 16 ? "30" : "36"}px;line-height:1.02;font-weight:900;letter-spacing:-.5px;max-width:62%}
+.b{padding:20px 20px 18px}h1{font-size:23px;line-height:1.15;margin:0 0 6px;font-weight:800;letter-spacing:-.3px}
+.where{color:${T.sub};font-size:15px;margin:0 0 12px}
+.facts{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.facts b{background:${T.chip};border:1px solid ${T.line};border-radius:999px;padding:6px 12px;font-size:13.5px;font-weight:700}
+.desc{color:${T.sub};font-size:15px;line-height:1.5;margin:0 0 14px}
+.perks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}.perks b{background:${T.acc};color:${T.accInk};border-radius:10px;padding:7px 12px;font-size:13.5px;font-weight:800}
+.dates{border:2px dashed ${T.line};border-radius:14px;padding:11px 14px;font-size:14.5px;font-weight:700;margin-bottom:14px}
+.urg{display:flex;gap:10px;align-items:center;background:${T.chip};border-left:5px solid ${T.acc};border-radius:10px;padding:11px 14px;font-size:14.5px;font-weight:800;margin-bottom:16px}
+.cta{background:${T.cta};color:${T.ctaInk};border-radius:16px;padding:17px;text-align:center;font-weight:900;font-size:19px;text-decoration:none;display:block;letter-spacing:.2px}
+.url{text-align:center;color:${T.sub};font-size:12.5px;margin-top:10px;word-break:break-all}
+.fine{text-align:center;color:${T.sub};font-size:12px;margin-top:6px;opacity:.85}
+@media print{body{background:#fff;padding:0}.f{box-shadow:none;border-radius:0;max-width:none}}</style></head><body><div class="f">
+<div class="top"><span>LeaseEscape</span><i>${htmlEsc(kick)}</i></div>
+<div class="hero">${nPhotos ? '<img class="big" src="' + htmlEsc(imgs[0]) + '" alt="">' : '<div class="big ph"></div>'}<div class="badge"><b>$${Number(d.rent) || "—"}</b><span>per month</span></div></div>
+${nPhotos > 1 ? '<div class="th">' + imgs.slice(1, 4).map((u) => '<img src="' + htmlEsc(u) + '" alt="">').join("") + "</div>" : ""}
+<div class="band"><h2>${htmlEsc(headline)}</h2></div>
+<div class="b"><h1>${title}</h1><p class="where">${where}</p>
+${facts.length ? '<div class="facts">' + facts.map((x) => "<b>" + htmlEsc(x) + "</b>").join("") + "</div>" : ""}
+${desc ? '<p class="desc">' + desc + "</p>" : ""}
+${perks.length > 1 ? '<div class="perks">' + perks.slice(1).map((x) => "<b>+ " + htmlEsc(x) + "</b>").join("") + "</div>" : ""}
+<div class="dates">${htmlEsc(fmt(d.startDate))} to ${htmlEsc(fmt(d.endDate))}</div>
+<div class="urg">${htmlEsc(urgent)}</div>
+<a class="cta" href="${htmlEsc(link)}">Message me now to claim it</a>
+<div class="url">${htmlEsc(link)}</div>
+<div class="fine">Landlord approval and a written agreement before any money moves.</div></div></div></body></html>`;
     return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
   }
 
@@ -1179,6 +1213,31 @@ export async function runSubleaseJobs(env, h) {
       const mail = await weeklyMail(env, r, site);
       const ok = await sendStudent(h, r.owner_email, mail.subject, mail.lines, mail.label, mail.url);
       if (ok) await env.DB.prepare("INSERT INTO sublease_weekly (listing_id,last_sent) VALUES (?,?) ON CONFLICT(listing_id) DO UPDATE SET last_sent=excluded.last_sent").bind(r.id, new Date().toISOString()).run().catch(() => null);
+    }
+  } catch {}
+  // Auto-Pilot: weekly rent step for listings whose owner opted in, only if nobody has messaged since the last change.
+  try {
+    const wkAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+    const { results: aps } = await env.DB.prepare(
+      "SELECT a.listing_id, a.step, a.floor, a.last_change, a.drops, l.owner_email, l.data_json FROM sublease_autopilot a JOIN sublease_listings l ON l.id=a.listing_id WHERE l.status='live' AND a.last_change < ? LIMIT 6",
+    ).bind(wkAgo).all();
+    for (const a of aps) {
+      const leads = Number((await env.DB.prepare("SELECT COUNT(*) n FROM sublease_leads WHERE listing_id=? AND created_at > ?").bind(a.listing_id, a.last_change).first())?.n) || 0;
+      const nowIso = new Date().toISOString();
+      if (leads > 0) { await env.DB.prepare("UPDATE sublease_autopilot SET last_change=? WHERE listing_id=?").bind(nowIso, a.listing_id).run(); continue; }
+      let d = {}; try { d = JSON.parse(a.data_json); } catch {}
+      const cur = Number(d.rent) || 0, next = Math.max(a.floor, cur - a.step);
+      if (!cur || next >= cur) { await env.DB.prepare("UPDATE sublease_autopilot SET last_change=? WHERE listing_id=?").bind(nowIso, a.listing_id).run(); continue; }
+      d.rent = next;
+      await env.DB.batch([
+        env.DB.prepare("UPDATE sublease_listings SET data_json=?, updated_at=? WHERE id=?").bind(JSON.stringify(d), nowIso, a.listing_id),
+        env.DB.prepare("UPDATE sublease_autopilot SET last_change=?, drops=drops+1 WHERE listing_id=?").bind(nowIso, a.listing_id),
+      ]);
+      if (a.owner_email) await sendStudent(h, a.owner_email, "Auto-Pilot lowered your rent to $" + next, [
+        "Nobody messaged about your place this week, so Auto-Pilot lowered the rent from $" + cur + " to $" + next + ", like you asked.",
+        next <= a.floor ? "That's the lowest price you set, so it won't go any lower. You can change that in the app." : "If it's still quiet next week, it goes down another $" + a.step + ", never below $" + a.floor + ".",
+        "You can turn Auto-Pilot off any time in the app under Sublease Strategy.",
+      ], "See my listing", site + "/sublease-listing.html?id=" + a.listing_id).catch(() => null);
     }
   } catch {}
   // City watchers: one email when a live listing first exists in the city they asked about

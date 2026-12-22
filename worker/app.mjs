@@ -209,6 +209,26 @@ export async function handleApp(request, env, path, h) {
       await env.DB.batch(photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(row.id, have + i, ph)));
       return h.json({ listing: await listingOut(env, await myListing(env, user)) });
     }
+    // Auto-Pilot: lowers rent a set amount each week with no messages, never below the floor the owner chose.
+    if (path === "/api/app/autopilot") {
+      const row = await myListing(env, user);
+      if (!row) throw fail("You don't have a listing yet.", 404);
+      if (m === "GET") {
+        const a = await env.DB.prepare("SELECT step,floor,drops,last_change FROM sublease_autopilot WHERE listing_id=?").bind(row.id).first();
+        return h.json({ autopilot: a || null });
+      }
+      if (m === "POST") {
+        if (!(await subscribedFor(env, user))) throw fail("Auto-Pilot is part of the Sublease Boost Package.", 402);
+        const b = await body();
+        if (b.off === true) { await env.DB.prepare("DELETE FROM sublease_autopilot WHERE listing_id=?").bind(row.id).run(); return h.json({ autopilot: null }); }
+        const step = Math.round(Number(b.step)), floor = Math.round(Number(b.floor));
+        const rent = Number(JSON.parse(row.data_json).rent) || 0;
+        if (![10, 25, 50].includes(step)) throw fail("Pick a step of $10, $25 or $50.");
+        if (!Number.isFinite(floor) || floor < 1 || floor >= rent) throw fail("Your lowest price has to be below your current rent.");
+        await env.DB.prepare("INSERT INTO sublease_autopilot (listing_id,step,floor,last_change,drops) VALUES (?,?,?,?,0) ON CONFLICT(listing_id) DO UPDATE SET step=excluded.step,floor=excluded.floor,last_change=excluded.last_change").bind(row.id, step, floor, new Date().toISOString()).run();
+        return h.json({ autopilot: { step, floor, drops: 0 } });
+      }
+    }
     if (path === "/api/app/listing/update" && m === "POST") {
       const row = await myListing(env, user);
       if (!row) throw fail("You don't have a listing yet.", 404);

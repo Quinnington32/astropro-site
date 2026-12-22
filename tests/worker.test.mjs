@@ -71,6 +71,7 @@ before(async () => {
     "migrations/0025_community_team_posts.sql",
     "migrations/0027_watch.sql",
     "migrations/0028_weekly.sql",
+    "migrations/0029_autopilot.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1204,6 +1205,20 @@ test("city watch: signup validates, and public listings expose video link and sc
   assert.equal(j.items[0].videoUrl, "https://youtu.be/abc");
   assert.equal(j.items[0].schoolEmail, true);
   assert.ok(!JSON.stringify(j).includes("kid@kent.edu"), "email not exposed");
+});
+
+test("flyer: renders each template with price, perk, urgency, description and call to action", async () => {
+  const now = new Date().toISOString();
+  const soon = new Date(Date.now() + 12 * 86400000).toISOString().slice(0, 10);
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at,paid_at) VALUES (?,?,?,?,?,?,?,?,?,?)").bind("flyertest001", "h", "live", "flymkt", "Kent, OH", "o@example.com", JSON.stringify({ title: "Furnished 2 bed by campus", area: "The Quarters", rent: 700, bedrooms: 2, bathrooms: 1, furnished: "yes", utilities: "some", startDate: soon, endDate: "2027-07-31", incentiveFree: "month", incentiveFee: "covered", description: "Great place, five minute walk to class, quiet roommates." }), now, now, now).run();
+  for (const sty of ["navy", "orange", "clean", "pop"]) {
+    const r = await mf.dispatchFetch(origin + "/api/sublease/flyer/flyertest001?s=" + sty);
+    assert.equal(r.status, 200);
+    const html = await r.text();
+    for (const need of ["$700", "FIRST MONTH FREE", "Signing fee covered", "days away", "Message me now to claim it", "quiet roommates"]) assert.ok(html.includes(need), sty + " missing " + need);
+    if (sty === "navy") (await import("node:fs")).writeFileSync("/tmp/flyer-navy.html", html);
+    if (sty === "pop") (await import("node:fs")).writeFileSync("/tmp/flyer-pop.html", html);
+  }
 });
 
 test("community: boosted members post and reply, links are blocked, team badge, hide and block work", async () => {
