@@ -69,7 +69,12 @@ export function validateListing(raw, opts = {}) {
     bedrooms: Math.round(Number(raw.bedrooms)),
     bathrooms: Number(raw.bathrooms),
     type: clean(raw.type, 12),
+    incentiveFree: clean(raw.incentiveFree, 12) || "none",
+    incentiveFee: clean(raw.incentiveFee, 12) || "none",
+    incentiveOther: clean(raw.incentiveOther, 120),
   };
+  if (!["none", "week", "half", "month", "twomonths"].includes(out.incentiveFree)) out.incentiveFree = "none";
+  if (!["none", "split", "covered"].includes(out.incentiveFee)) out.incentiveFee = "none";
   if (!MARKET.test(out.market) || !out.marketName)
     throw fail("Choose your campus market.");
   if (!out.area) throw fail("Add the neighborhood or building name.");
@@ -113,6 +118,14 @@ export function validateListing(raw, opts = {}) {
   return { data: out, photos };
 }
 
+export function validatePhotos(list, max = 4) {
+  const photos = Array.isArray(list) ? list.slice(0, max) : [];
+  for (const p of photos)
+    if (typeof p !== "string" || !PHOTO.test(p) || p.length > MAX_PHOTO)
+      throw fail("Photos must be JPEG images under about 330 KB each.");
+  return photos;
+}
+
 export function validateLead(raw) {
   const out = {
     listingId: clean(raw?.listingId, 12),
@@ -150,6 +163,9 @@ const publicListing = (row, photoCount) => {
     startDate: d.startDate,
     endDate: d.endDate,
     permission: d.permission,
+    incentiveFree: d.incentiveFree || "none",
+    incentiveFee: d.incentiveFee || "none",
+    incentiveOther: d.incentiveOther || "",
     photos: photoCount,
     createdAt: row.created_at,
   };

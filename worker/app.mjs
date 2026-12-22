@@ -1,6 +1,6 @@
 // LeaseEscape mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
 // Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
-import { validateListing } from "./sublease.mjs";
+import { validateListing, validatePhotos } from "./sublease.mjs";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -196,6 +196,16 @@ export async function handleApp(request, env, path, h) {
       await h.notify?.("New app listing: " + data.marketName + " (" + id + ")", "Posted from the app.\nReference: " + id + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo");
       return h.json({ listing: await listingOut(env, await myListing(env, user)) }, 201);
     }
+    if (path === "/api/app/listing/photos" && m === "POST") {
+      const row = await myListing(env, user);
+      if (!row) throw fail("You don't have a listing yet.", 404);
+      const have = (await env.DB.prepare("SELECT COUNT(*) c FROM sublease_photos WHERE listing_id=?").bind(row.id).first())?.c || 0;
+      const b = await body();
+      const photos = validatePhotos(b.photos, Math.max(0, 4 - have));
+      if (!photos.length) throw fail("A listing can have up to 4 photos.");
+      await env.DB.batch(photos.map((ph, i) => env.DB.prepare("INSERT INTO sublease_photos (listing_id,n,data) VALUES (?,?,?)").bind(row.id, have + i, ph)));
+      return h.json({ listing: await listingOut(env, await myListing(env, user)) });
+    }
     if (path === "/api/app/listing/update" && m === "POST") {
       const row = await myListing(env, user);
       if (!row) throw fail("You don't have a listing yet.", 404);
@@ -206,6 +216,13 @@ export async function handleApp(request, env, path, h) {
         const rent = Math.round(Number(b.rent));
         if (!Number.isFinite(rent) || rent < 1 || rent > 20000) throw fail("Enter the monthly rent.");
         d.rent = rent;
+      }
+      if (b.fields && typeof b.fields === "object") {
+        const keys = ["title", "description", "area", "school", "furnished", "utilities", "startDate", "endDate", "rent", "deposit", "bedrooms", "bathrooms", "type", "permission", "ownerName", "ownerPhone", "incentiveFree", "incentiveFee", "incentiveOther"];
+        const patch = {};
+        for (const k of keys) if (b.fields[k] !== undefined) patch[k] = b.fields[k];
+        const { data } = validateListing({ ...d, ...patch, ownerEmail: row.owner_email }, { keepPhotos: true });
+        Object.assign(d, data);
       }
       if (b.status !== undefined) {
         if (!["live", "paused", "filled"].includes(b.status) || row.status === "pending_payment") throw fail("That change isn't allowed.");

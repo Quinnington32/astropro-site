@@ -920,6 +920,16 @@ test("sublease owner can edit listing details but not market or owner", async ()
   assert.equal(d.ownerEmail, "sam-edit@example.com");
 });
 
+test("listing validation keeps incentives and defaults bad values to none", async () => {
+  const { validateListing } = await import("../worker/sublease.mjs");
+  const base = { market: "housing-austin-tx", marketName: "Austin, TX", area: "West Campus", title: "Nice place", description: "A place that is nice and close to campus.", ownerName: "Sam", ownerEmail: "sam@example.com", permission: "approved", type: "sublease", furnished: "yes", utilities: "some", startDate: "2027-05-15", endDate: "2027-08-15", rent: 700, bedrooms: 1, bathrooms: 1 };
+  const ok = validateListing({ ...base, incentiveFree: "month", incentiveFee: "covered", incentiveOther: "Deposit waived" }, { keepPhotos: true }).data;
+  assert.equal(ok.incentiveFree, "month"); assert.equal(ok.incentiveFee, "covered"); assert.equal(ok.incentiveOther, "Deposit waived");
+  const bad = validateListing({ ...base, incentiveFree: "ten-years", incentiveFee: "x" }, { keepPhotos: true }).data;
+  assert.equal(bad.incentiveFree, "none"); assert.equal(bad.incentiveFee, "none");
+  assert.equal(validateListing(base, { keepPhotos: true }).data.incentiveFree, "none");
+});
+
 test("market-counts endpoint lists live listing counts per market", async () => {
   const r = await mf.dispatchFetch(origin + "/api/sublease/market-counts");
   assert.equal(r.status, 200);
