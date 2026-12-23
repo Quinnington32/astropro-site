@@ -53,7 +53,7 @@ const authed = async (request, env, h) => {
   if (!s || Date.now() - Date.parse(s.created_at) > SESSION_DAYS * 86400000) throw fail("Sign in again.", 401);
   return { id: s.user_id, email: s.email };
 };
-const findOrCreateUser = async (env, { email, sub }) => {
+const findOrCreateUser = async (env, { email, sub }, notify) => {
   let u = sub ? await env.DB.prepare("SELECT id,email FROM app_users WHERE apple_sub=?").bind(sub).first() : null;
   if (!u && email) u = await env.DB.prepare("SELECT id,email FROM app_users WHERE email=?").bind(email).first();
   if (u) {
@@ -62,6 +62,7 @@ const findOrCreateUser = async (env, { email, sub }) => {
   }
   const id = rand(12);
   await env.DB.prepare("INSERT INTO app_users (id,email,apple_sub,created_at) VALUES (?,?,?,?)").bind(id, email || null, sub || null, new Date().toISOString()).run();
+  await notify?.("New LeaseEscape app sign-up", "Someone just created an account in the app" + (email ? ": " + email : " with Sign in with Apple") + ".")?.catch?.(() => null);
   return id;
 };
 
@@ -123,7 +124,7 @@ export async function handleApp(request, env, path, h) {
         }
         await env.DB.prepare("DELETE FROM app_codes WHERE email=?").bind(email).run();
       }
-      const id = await findOrCreateUser(env, { email });
+      const id = await findOrCreateUser(env, { email }, h.notify);
       return h.json({ token: await newSession(env, h, id) });
     }
     if (path === "/api/app/auth/apple" && m === "POST") {
@@ -132,7 +133,7 @@ export async function handleApp(request, env, path, h) {
       if (!(await h.quota(env.DB, "appapple:" + ip + ":" + day, 40, Date.now() + 86400000))) throw fail("Too many tries.", 429);
       const jwks = await (await fetch(APPLE_ISS + "/auth/keys")).json();
       const t = await verifyAppleToken(b.identityToken, { aud: env.APPLE_BUNDLE_ID, jwks });
-      const id = await findOrCreateUser(env, { email: t.email, sub: t.sub });
+      const id = await findOrCreateUser(env, { email: t.email, sub: t.sub }, h.notify);
       return h.json({ token: await newSession(env, h, id) });
     }
 
@@ -143,6 +144,13 @@ export async function handleApp(request, env, path, h) {
       if ((await h.digest("rc:" + given)) !== (await h.digest("rc:" + env.RC_WEBHOOK_AUTH))) throw fail("Not allowed.", 401);
       const ev = (await body())?.event || {};
       const uid = String(ev.app_user_id || "");
+      const evType = String(ev.type || "");
+      if (["INITIAL_PURCHASE", "NON_RENEWING_PURCHASE", "RENEWAL", "CANCELLATION", "REFUND"].includes(evType)) {
+        const who = uid ? await env.DB.prepare("SELECT email FROM app_users WHERE id=?").bind(uid).first().catch(() => null) : null;
+        const money = ev.price_in_purchased_currency != null ? " " + ev.price_in_purchased_currency + " " + (ev.currency || "") : "";
+        await h.notify?.("LeaseEscape App Store " + (evType === "CANCELLATION" || evType === "REFUND" ? "refund/cancel" : "purchase"),
+          evType + ": " + String(ev.product_id || "unknown product") + money + "\nAccount: " + (who?.email || uid || "unknown") + "\nStore: " + String(ev.store || "") + ", " + String(ev.environment || "")).catch?.(() => null);
+      }
       const user = uid ? await env.DB.prepare("SELECT id FROM app_users WHERE id=?").bind(uid).first() : null;
       if (!user) return h.json({ ok: true, ignored: "unknown user" });
       let exp = ev.expiration_at_ms ? new Date(Number(ev.expiration_at_ms)).toISOString() : null;
@@ -355,6 +363,7 @@ export async function handleApp(request, env, path, h) {
             env.DB.prepare("INSERT INTO app_post_replies (id,post_id,user_id,author,school,body,team,created_at) VALUES (?,?,?,?,?,?,?,?)").bind(rand(8), postId, user.id, a.name, a.school, text, team ? 1 : 0, new Date().toISOString()),
             env.DB.prepare("UPDATE app_posts SET reply_count=reply_count+1 WHERE id=?").bind(postId),
           ]);
+          if (!team) await h.notify?.("Community reply", a.name + (a.school ? " (" + a.school + ")" : "") + " replied:\n\n" + text + "\n\nPost id: " + postId).catch?.(() => {});
           return h.json({ ok: true }, 201);
         }
         if (path === "/api/app/community/like") {

@@ -1203,6 +1203,32 @@ export async function runSubleaseJobs(env, h) {
       await env.DB.prepare("UPDATE scheduled_mail SET sent_at=? WHERE id=?").bind(new Date().toISOString(), m.id).run().catch(() => null);
     }
   }
+  // Daily numbers email (7am Central) to the team inbox. Only when DAILY_DIGEST is "on".
+  if (env.DAILY_DIGEST === "on" && nowD0().getUTCHours() === 13) try {
+    const today = nowD0().toISOString().slice(0, 10);
+    const claim = await env.DB.prepare("INSERT OR IGNORE INTO sublease_events (day,name,n) VALUES (?,?,1)").bind(today, "digest_sent").run();
+    if (claim?.meta?.changes === 1) {
+      const since = new Date(Date.now() - 86400000).toISOString();
+      const n = async (q, ...b) => Number((await env.DB.prepare(q).bind(...b).first().catch(() => null))?.n || 0);
+      const users = await n("SELECT COUNT(*) n FROM app_users WHERE created_at > ?", since);
+      const usersAll = await n("SELECT COUNT(*) n FROM app_users");
+      const listings = await n("SELECT COUNT(*) n FROM sublease_listings WHERE created_at > ?", since);
+      const paid = await n("SELECT COUNT(*) n FROM sublease_listings WHERE paid_at > ?", since);
+      const credits = await n("SELECT COUNT(*) n FROM sublease_credits WHERE paid_at > ?", since);
+      const subs = await n("SELECT COUNT(*) n FROM app_subscriptions WHERE updated_at > ? AND status='active'", since);
+      const ev = async (name) => n("SELECT COALESCE(SUM(n),0) n FROM sublease_events WHERE name=? AND day>=?", name, new Date(Date.now() - 86400000).toISOString().slice(0, 10));
+      await h.notify?.("Daily numbers: " + users + " new app sign-ups, " + (paid + credits + subs) + " payments", [
+        "Last 24 hours:",
+        "New app sign-ups: " + users + " (" + usersAll + " total)",
+        "New listings: " + listings,
+        "PayPal payments (War Room): " + (paid + credits) + " (new paid listings " + paid + ", credits waiting for a listing " + credits + ")",
+        "App Store purchases active/updated: " + subs,
+        "Page views: " + (await ev("view")) + ", PayPal clicks: " + (await ev("pay_click")) + ", form submits: " + (await ev("form_submit")),
+        "",
+        "Apple's own download count lags about a day: App Store Connect > Trends.",
+      ].join("\n"));
+    }
+  } catch {}
   // Weekly progress email to listing owners. OFF until WEEKLY_EMAIL is set to "on" (the owner reviews the preview first).
   if (env.WEEKLY_EMAIL === "on" && nowD0().getUTCHours() >= 15 && nowD0().getUTCHours() < 21) try {
     const cutoff = new Date(Date.now() - 7 * 86400000).toISOString();
