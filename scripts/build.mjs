@@ -214,7 +214,6 @@ const home = `
     <div class="resource-tiles">${homeCategories.map(([symbol, href, title, tone]) => `<a class="resource-tile${href === "sublease-war-room.html" ? " tape-tile" : ""}" href="${href}"><span class="category-icon tone-${tone}">${icon(symbol)}</span><h3>${title}</h3></a>`).join("")}</div>
   </div>
 </section>
-<section class="wrap prose home-housing" id="student-housing-markets"><h2>Student housing near popular schools</h2><p>Apartments, subleases and lease takeovers near campus, with local tips for each school. <a href="housing.html">Browse all ${markets.length} housing markets</a>.</p><ul class="link-grid">${["college-station-tx","austin-tx","columbus","ann-arbor","tempe-az","gainesville","san-marcos-tx","houston","denton","tucson-az","madison","minneapolis","tampa","provo-ut","raleigh-nc","fort-collins-co"].map((id) => markets.find((x) => x.id === "housing-" + id)).filter(Boolean).map((x) => `<li><a href="${x.file}">Student housing near ${e(/^Colleges and universities near/.test(x.school) ? x.place.split(",")[0] : x.school.split(/ & |, /)[0])}</a></li>`).join("")}</ul></section>
 <section id="mission" class="home-support">
   <div class="wrap support-panel">
     <div><p class="eyebrow">A little help goes a long way</p><h2>You don’t have to figure it all out alone.</h2><p>Find support for the college stuff—and the life stuff.</p><a class="btn btn-light" href="school-resources.html">Find help at my school ${icon("arrow")}</a></div>
@@ -284,7 +283,7 @@ emit(
   "index.html",
   "AstroPro Student Resource Center: Scholarships, Student Housing & Sublease Help",
   "Free scholarships, FAFSA help, off-campus student housing, and a fast way to sublease or get out of your apartment lease. No account required to browse.",
-  home + `<section class="wrap prose" id="housing-by-state"><h2>Student housing by state</h2><p>Off-campus apartments, subleases and lease takeovers near ${markets.length} campuses. Pick your state to find your school.</p><ul class="link-grid">${stateGroups.map(([st, list]) => `<li><a href="${stateFile(st)}">${e(stateNames[st] || st)} <span>(${list.length})</span></a></li>`).join("")}</ul></section>`,
+  home,
 );
 const stateJump = `<nav class="state-jump" aria-label="Jump to a state">${stateGroups.map(([st, list]) => `<a href="#state-${st}" data-jump="${st}">${e(st)}<span>${list.length}</span></a>`).join("")}</nav>`;
 const marketCards = `<div id="marketGroups">${stateGroups
