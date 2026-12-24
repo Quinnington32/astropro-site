@@ -7549,12 +7549,15 @@
       {
         "id": "housing-tallahassee-fl-property-601-copeland",
         "name": "601 Copeland",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=601%20Copeland%2C%20Tallahassee%2C%20FL",
-        "summary": "Student apartment community near Florida State University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
-        "pick": 2,
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=601+Copeland%2C+Tallahassee%2C+FL",
+        "summary": "Fully furnished student apartments in a mid-rise building in the Tallahassee campus area, with private bedroom floor plans per the official site. Confirm floor plans, pricing, and availability with the property.",
+        "pick": 1,
         "website": "https://www.americancampus.com/student-apartments/fl/tallahassee/601-copeland",
-        "source": "https://www.americancampus.com/student-apartments/fl/tallahassee/601-copeland"
+        "source": "https://www.americancampus.com/student-apartments/fl/tallahassee/601-copeland",
+        "photo": "assets/housing/housing-tallahassee-fl-property-601-copeland.jpg",
+        "photoAlt": "601 Copeland apartment building exterior in Tallahassee, FL, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-tallahassee-fl-property-university-village",
@@ -7586,22 +7589,28 @@
       {
         "id": "housing-orlando-fl-property-plaza-on-university",
         "name": "Plaza on University",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Plaza%20on%20University%2C%20Orlando%2C%20FL",
-        "summary": "Student apartment community near University of Central Florida. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Plaza+on+University%2C+Orlando%2C+FL",
+        "summary": "Fully furnished student apartments on University Boulevard near UCF with a resort-style pool courtyard, per the official site. Confirm floor plans, pricing, and availability with the property.",
         "pick": 1,
-        "website": "https://www.americancampus.com/Student-Apartments/FL/Orlando",
-        "source": "https://www.americancampus.com/Student-Apartments/FL/Orlando"
+        "website": "https://www.americancampus.com/student-apartments/fl/orlando/plaza-on-university",
+        "source": "https://www.americancampus.com/student-apartments/fl/orlando/plaza-on-university",
+        "photo": "assets/housing/housing-orlando-fl-property-plaza-on-university.jpg",
+        "photoAlt": "Plaza on University pool courtyard near UCF in Orlando, FL, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-orlando-fl-property-mercury-3100",
         "name": "Mercury 3100",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Mercury%203100%2C%20Orlando%2C%20FL",
-        "summary": "Student apartment community near University of Central Florida. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Mercury+3100%2C+Orlando%2C+FL",
+        "summary": "Fully furnished student apartments with a pool deck, listed on the official site as a UCF-area community. Confirm floor plans, pricing, and availability with the property.",
         "pick": 2,
-        "website": "https://www.americancampus.com/Student-Apartments/FL/Orlando",
-        "source": "https://www.americancampus.com/Student-Apartments/FL/Orlando"
+        "website": "https://www.americancampus.com/student-apartments/fl/orlando/mercury-3100",
+        "source": "https://www.americancampus.com/student-apartments/fl/orlando/mercury-3100",
+        "photo": "assets/housing/housing-orlando-fl-property-mercury-3100.jpg",
+        "photoAlt": "Mercury 3100 pool deck in Orlando, FL, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-orlando-fl-property-the-accolade-collegiate-village",
@@ -7807,12 +7816,15 @@
       {
         "id": "housing-clemson-sc-property-u-centre-on-college",
         "name": "U Centre on College",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=U%20Centre%20on%20College%2C%20Clemson%2C%20SC",
-        "summary": "Student apartment community near Clemson University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=U+Centre+on+College%2C+Clemson%2C+SC",
+        "summary": "Fully furnished student apartments on College Avenue with a pool courtyard, listed on the official site as a Clemson student community. Confirm floor plans, pricing, and availability with the property.",
         "pick": 1,
         "website": "https://www.americancampus.com/student-apartments/sc/clemson/u-centre-on-college",
-        "source": "https://www.americancampus.com/student-apartments/sc/clemson/u-centre-on-college"
+        "source": "https://www.americancampus.com/student-apartments/sc/clemson/u-centre-on-college",
+        "photo": "assets/housing/housing-clemson-sc-property-u-centre-on-college.jpg",
+        "photoAlt": "U Centre on College pool courtyard in Clemson, SC, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-clemson-sc-property-campus-view-apartments",
@@ -8020,12 +8032,15 @@
       {
         "id": "housing-champaign-il-property-the-tower-at-third",
         "name": "The Tower at Third",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=The%20Tower%20at%20Third%2C%20Champaign%2C%20IL",
-        "summary": "Student apartment community near University of Illinois. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=The+Tower+at+Third%2C+Champaign%2C+IL",
+        "summary": "High-rise student apartments in Campustown, steps from the University of Illinois campus, per the official site. Confirm floor plans, pricing, and availability with the property.",
         "pick": 1,
-        "website": "https://www.americancampus.com/student-apartments/il/champaign",
-        "source": "https://www.americancampus.com/student-apartments/il/champaign"
+        "website": "https://www.americancampus.com/student-apartments/il/champaign/tower-at-3rd",
+        "source": "https://www.americancampus.com/student-apartments/il/champaign/tower-at-3rd",
+        "photo": "assets/housing/housing-champaign-il-property-the-tower-at-third.jpg",
+        "photoAlt": "The Tower at Third high-rise in Champaign, IL, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-champaign-il-property-the-dean-campustown",
@@ -8063,32 +8078,41 @@
       {
         "id": "housing-lubbock-tx-property-25twenty",
         "name": "25Twenty",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=25Twenty%2C%20Lubbock%2C%20TX",
-        "summary": "Student apartment community near Texas Tech University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=25Twenty%2C+Lubbock%2C+TX",
+        "summary": "Fully furnished student apartments with private bedrooms and bathrooms, listed on the Texas Tech shuttle route with a walk-or-bike-to-class setup. Confirm floor plans, pricing, and availability with the property.",
         "pick": 1,
         "website": "https://www.americancampus.com/student-apartments/tx/lubbock/25twenty",
-        "source": "https://www.americancampus.com/student-apartments/tx/lubbock/25twenty"
+        "source": "https://www.americancampus.com/student-apartments/tx/lubbock/25twenty",
+        "photo": "assets/housing/housing-lubbock-tx-property-25twenty.jpg",
+        "photoAlt": "25Twenty pool courtyard in Lubbock, TX, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-lubbock-tx-property-university-pointe",
         "name": "University Pointe",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=University%20Pointe%2C%20Lubbock%2C%20TX",
-        "summary": "Student apartment community near Texas Tech University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=University+Pointe%2C+Lubbock%2C+TX",
+        "summary": "Fully furnished 2, 3 and 4 bedroom apartments that its official site describes as steps from the Texas Tech campus, with a fitness center and pool. Confirm floor plans, pricing, and availability with the property.",
         "pick": 2,
-        "website": "https://www.americancampus.com/student-apartments/tx/lubbock",
-        "source": "https://www.americancampus.com/student-apartments/tx/lubbock"
+        "website": "https://www.americancampus.com/student-apartments/tx/lubbock/university-pointe-lubbock",
+        "source": "https://www.americancampus.com/student-apartments/tx/lubbock/university-pointe-lubbock",
+        "photo": "assets/housing/housing-lubbock-tx-property-university-pointe.jpg",
+        "photoAlt": "University Pointe pool and courtyard in Lubbock, TX, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-lubbock-tx-property-21hundred-at-overton-park",
         "name": "21Hundred at Overton Park",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=21Hundred%20at%20Overton%20Park%2C%20Lubbock%2C%20TX",
-        "summary": "Student apartment community near Texas Tech University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=21Hundred+at+Overton+Park%2C+Lubbock%2C+TX",
+        "summary": "Fully furnished student apartments with a resort-style pool and a 24-hour fitness center, listed on the official site as a Texas Tech student community. Confirm floor plans, pricing, and availability with the property.",
         "pick": 3,
         "website": "https://www.americancampus.com/student-apartments/tx/lubbock/21hundred-at-overton-park",
-        "source": "https://www.americancampus.com/student-apartments/tx/lubbock/21hundred-at-overton-park"
+        "source": "https://www.americancampus.com/student-apartments/tx/lubbock/21hundred-at-overton-park",
+        "photo": "assets/housing/housing-lubbock-tx-property-21hundred-at-overton-park.jpg",
+        "photoAlt": "21Hundred at Overton Park pool at dusk in Lubbock, TX, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-lubbock-tx-property-the-edge-apartments",
@@ -8110,22 +8134,28 @@
       {
         "id": "housing-waco-tx-property-union",
         "name": "Union",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Union%2C%20Waco%2C%20TX",
-        "summary": "Student apartment community near Baylor University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Union%2C+Waco%2C+TX",
+        "summary": "Fully furnished apartments with private bedroom floor plans and an outdoor courtyard with hammocks, with access to U Pointe on Speight amenities per its official site. Confirm floor plans, pricing, and availability with the property.",
         "pick": 1,
         "website": "https://www.americancampus.com/student-apartments/tx/waco/union",
-        "source": "https://www.americancampus.com/student-apartments/tx/waco/union"
+        "source": "https://www.americancampus.com/student-apartments/tx/waco/union",
+        "photo": "assets/housing/housing-waco-tx-property-union.jpg",
+        "photoAlt": "Union apartment building entrance near Baylor in Waco, TX, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-waco-tx-property-u-pointe-on-speight",
         "name": "U Pointe on Speight",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=U%20Pointe%20on%20Speight%2C%20Waco%2C%20TX",
-        "summary": "Student apartment community near Baylor University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=U+Pointe+on+Speight%2C+Waco%2C+TX",
+        "summary": "Student apartments near Baylor with a pool courtyard, described on its official site as a place to live while attending Baylor. Confirm floor plans, pricing, and availability with the property.",
         "pick": 2,
         "website": "https://www.americancampus.com/student-apartments/tx/waco/u-pointe-on-speight",
-        "source": "https://www.americancampus.com/student-apartments/tx/waco/u-pointe-on-speight"
+        "source": "https://www.americancampus.com/student-apartments/tx/waco/u-pointe-on-speight",
+        "photo": "assets/housing/housing-waco-tx-property-u-pointe-on-speight.jpg",
+        "photoAlt": "U Pointe on Speight pool courtyard near Baylor in Waco, TX, from the property's official website",
+        "photoApproved": true
       },
       {
         "id": "housing-waco-tx-property-domain-at-waco",
