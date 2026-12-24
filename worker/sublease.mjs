@@ -1193,7 +1193,7 @@ export async function runSubleaseJobs(env, h) {
   const site = SITE(env);
   // One-off scheduled emails (sent from the support address through the branded template)
   const { results: dueMail } = await env.DB.prepare(
-    "SELECT id, to_email, subject, lines, label, url, html FROM scheduled_mail WHERE sent_at IS NULL AND send_at <= ? LIMIT 5",
+    "SELECT id, to_email, subject, lines, label, url, html FROM scheduled_mail WHERE sent_at IS NULL AND send_at <= ? LIMIT 20",
   ).bind(new Date().toISOString()).all().catch(() => ({ results: [] }));
   for (const m of dueMail) {
     let lines = [];
