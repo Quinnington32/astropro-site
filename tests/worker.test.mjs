@@ -873,7 +873,7 @@ test("sublease war room: checkout email capture, sign-in links and follow-up job
   const alerts = [],
     mails = [];
   const { runSubleaseJobs } = await import("../worker/sublease.mjs");
-  await runSubleaseJobs({ DB: db }, { notify: async (s, t) => alerts.push([s, t]), mail: async (m) => (mails.push(m), true) });
+  await runSubleaseJobs({ DB: db }, { notify: async (s, t) => alerts.push([s, t]), mail: async (m) => (/app access is ready/.test(m.subject) ? true : (mails.push(m), true)) });
   assert.equal(mails.length, 1);
   assert.equal(mails[0].to, "pat@example.com");
   assert.match(mails[0].html, /sublease-war-room\.html\?code=abcdefghij12#start/);
@@ -983,11 +983,13 @@ test("sublease engagement: share count, photo replace, one-time renew, nudge, re
   const mails = [];
   const h = { notify: async () => {}, mail: async (m) => (mails.push(m), true) };
   await runSubleaseJobs({ DB: db }, h);
-  const mine = mails.filter((m) => m.to === "eve-engage@example.com").map((m) => m.subject);
+  const mine = mails.filter((m) => m.to === "eve-engage@example.com").map((m) => m.subject).filter((x) => !/app access is ready/.test(x));
   assert.equal(mine.length, 3);
+  assert.equal(mails.filter((m) => m.to === "eve-engage@example.com" && /app access is ready/.test(m.subject)).length <= 1, true);
   assert.ok(mine.some((s) => /No messages yet/.test(s)) && mine.some((s) => /ends on/.test(s)) && mine.some((s) => /this week/.test(s)));
   await runSubleaseJobs({ DB: db }, h);
-  assert.equal(mails.filter((m) => m.to === "eve-engage@example.com").length, 3);
+  assert.equal(mails.filter((m) => m.to === "eve-engage@example.com" && !/app access is ready/.test(m.subject)).length, 3);
+  assert.equal(mails.filter((m) => m.to === "eve-engage@example.com" && /app access is ready/.test(m.subject)).length, 1);
   // renew once
   const r1 = await post({ action: "renew" });
   assert.equal(r1.status, 200);

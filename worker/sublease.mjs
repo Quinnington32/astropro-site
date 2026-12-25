@@ -1281,6 +1281,24 @@ export async function runSubleaseJobs(env, h) {
       if (ok) await env.DB.prepare("UPDATE sublease_watch SET notified_at=? WHERE email=? AND market=?").bind(new Date().toISOString(), w.email, w.market).run().catch(() => null);
     }
   } catch {}
+  // App access: anyone who paid on the website gets the LeaseEscape app included. Send the download link once per paid listing.
+  try {
+    const { results: arows } = await env.DB.prepare(
+      "SELECT l.id, l.owner_email, l.data_json FROM sublease_listings l WHERE l.status='live' AND l.paid_at IS NOT NULL AND l.paid_at > ? AND l.owner_email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sublease_events e WHERE e.day='appinvite' AND e.name=l.id) LIMIT 5"
+    ).bind(new Date(Date.now() - 14 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
+    for (const r of arows) {
+      let d0 = {};
+      try { d0 = JSON.parse(r.data_json); } catch {}
+      if (d0.demo === true) continue;
+      const first = String(d0.ownerName || "").trim().split(/\s+/)[0] || "there";
+      const ok = await sendStudent(h, r.owner_email, "Your LeaseEscape app access is ready", [
+        "Hi " + first + ",",
+        "Because you boosted your listing with us, the LeaseEscape app is included for you. Download it, then sign in with this email address (" + r.owner_email + ") and everything unlocks automatically: your listing, replies from students, the Sublease Launch Pad with 22 platforms, ready-to-post ads and your 30-day plan.",
+        "You will also get a short reminder each morning with your next steps, so nothing slips.",
+      ], "Download LeaseEscape", "https://apps.apple.com/app/id6847864453?ct=email-appaccess");
+      if (ok) await env.DB.prepare("INSERT OR IGNORE INTO sublease_events (day,name,n) VALUES ('appinvite',?,1)").bind(r.id).run().catch(() => null);
+    }
+  } catch {}
   // Daily "today's 3 things" email (about 10am Central), live listings only, once per day, stops after day 30 or when the student opts out
   const nowD = new Date(), todayD = nowD.toISOString().slice(0, 10);
   if (nowD.getUTCHours() >= 15 && nowD.getUTCHours() < 21) try {
@@ -1299,7 +1317,7 @@ export async function runSubleaseJobs(env, h) {
         const pend = [...PLAN.filter((x) => x.d === day), ...PLAN.filter((x) => x.d < day).reverse()].flatMap((x) => x.tasks.filter((t) => !isDone(t))).slice(0, 3);
         if (pend.length) {
           const code = await hmacTok(env, "nudge:" + r.id);
-          const lines = ["Day " + day + " of 30 on your sublease. Here is what to do next:", ...pend.map((t, i) => (i + 1) + ". " + t.t), "Tip: " + TIPS[(day - 1) % TIPS.length], "Stop these daily reminders: " + site + "/api/sublease/nudge-off?id=" + r.id + "&t=" + code];
+          const lines = ["Day " + day + " of 30 on your sublease. Here is what to do next:", ...pend.map((t, i) => (i + 1) + ". " + t.t), "Tip: " + TIPS[(day - 1) % TIPS.length], ...(day <= 7 ? ["Get the app, included with your package: https://apps.apple.com/app/id6847864453?ct=email-daily"] : []), "Stop these daily reminders: " + site + "/api/sublease/nudge-off?id=" + r.id + "&t=" + code];
           const ok = await sendStudent(h, r.owner_email, "Day " + day + ": your next " + pend.length + " step" + (pend.length === 1 ? "" : "s") + " to sublease your place", lines, "Open my Command Center", site + "/sublease-manage.html");
           if (!ok) continue;
         }
