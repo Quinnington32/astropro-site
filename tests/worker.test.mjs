@@ -37,6 +37,7 @@ before(async () => {
         { type: "ESModule", path: "worker/sublease-redirects.mjs" },
         { type: "ESModule", path: "worker/sublease.mjs" },
         { type: "ESModule", path: "worker/team.mjs" },
+        { type: "ESModule", path: "worker/market.mjs" },
         { type: "ESModule", path: "worker/esc.mjs" },
         { type: "ESModule", path: "worker/app.mjs" },
         { type: "ESModule", path: "src/client/war-room-data.js" },
@@ -76,7 +77,9 @@ before(async () => {
     "migrations/0029_autopilot.sql",
     "migrations/0017_sublease_boost.sql",
     "migrations/0044_boost_pages.sql",
+    "migrations/0045_market_posts.sql",
     "migrations/0043_sublease_picks.sql",
+    "migrations/0045_market_posts.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1433,4 +1436,19 @@ test("Esc only opens screens on its list", async () => {
   const got = parseSteps('Sure: {"steps":[{"go":"landlord","say":"Ask them."},{"go":"delete_account","say":"x"},{"go":"groups","say":""}]}');
   assert.deepEqual(got, [{ go: "landlord", say: "Ask them." }]);
   assert.deepEqual(parseSteps("not json"), []);
+});
+
+test("outside posts: only allowed links, contact details stripped, students wait for approval", async () => {
+  const { scrub, sourceOf } = await import("../worker/market.mjs");
+  const h = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  assert.equal(scrub("Unit 204, call 330-555-1212 or a@b.com #12", 100), ", call or");
+  assert.equal(sourceOf("https://evil.example/facebook.com"), null);
+  assert.equal(sourceOf("http://facebook.com/x"), null);
+  assert.equal(sourceOf("https://www.facebook.com/groups/1/posts/2").source, "Facebook");
+  const add = (b) => mf.dispatchFetch(origin + "/api/admin/sublease/outside", { method: "POST", headers: h, body: JSON.stringify(b) });
+  const post = { action: "add", market: "housing-kent", url: "https://www.zillow.com/x", title: "2 bed near campus", consentBy: "Sam", consentHow: "text 12/27" };
+  assert.equal((await add({ ...post, consentBy: "" })).status, 400);
+  assert.equal((await add(post)).status, 200);
+  const { items } = await (await mf.dispatchFetch(origin + "/api/sublease/outside?market=housing-kent")).json();
+  assert.equal(items.length, 1); assert.equal(items[0].source, "Zillow"); assert.equal(items[0].consent_by, undefined);
 });

@@ -1,6 +1,7 @@
 import { ESC_SYSTEM, ESC_CHAT_EXTRA, ESC_GUIDE, parseSteps } from "./esc.mjs";
 // LeaseEscape mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
 // Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
+import { readPost, addPost } from "./market.mjs";
 import { validateListing, validatePhotos } from "./sublease.mjs";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const SESSION_DAYS = 90;
@@ -311,6 +312,7 @@ export async function handleApp(request, env, path, h) {
       if (b.confirm !== true) throw fail("Confirm to delete your account.");
       const ids = user.email ? (await env.DB.prepare("SELECT id FROM sublease_listings WHERE owner_email=?").bind(user.email).all()).results.map((r) => r.id) : [];
       const stmts = [];
+      stmts.push(env.DB.prepare("DELETE FROM market_posts WHERE consent_by=?").bind("student:" + user.id));
       for (const id of ids) {
         stmts.push(env.DB.prepare("DELETE FROM sublease_photos WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_leads WHERE listing_id=?").bind(id));
@@ -435,6 +437,14 @@ export async function handleApp(request, env, path, h) {
       if (!key) throw fail("Choose who to block.");
       await env.DB.prepare("INSERT OR IGNORE INTO app_blocks (user_id,blocked_key,created_at) VALUES (?,?,?)").bind(user.id, key, new Date().toISOString()).run();
       return h.json({ ok: true });
+    }
+    // A student adds their own post from another site. It waits for the team's OK before anyone sees it.
+    if ((path === "/api/app/outside/read" || path === "/api/app/outside") && m === "POST") {
+      if (!(await h.quota(env.DB, "outside:" + user.id + ":" + day, 20, Date.now() + 86400000))) throw fail("That's enough for today. Try again tomorrow.", 429);
+      const b = await body();
+      if (path.endsWith("/read")) return h.json({ fields: await readPost(env, b.text) });
+      if (b.mine !== true) throw fail("Confirm this is your post.");
+      return h.json(await addPost(env, b, { by: "student:" + user.id, how: "Their own post, confirmed in the app", status: "pending" }));
     }
     if ((path === "/api/app/esc" || path === "/api/app/steve" || path === "/api/app/esc/guide") && m === "POST") {
       if (!env.ANTHROPIC_API_KEY) throw fail("Esc isn't connected yet.", 503);

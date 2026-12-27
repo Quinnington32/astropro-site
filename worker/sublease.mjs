@@ -1,3 +1,4 @@
+import { livePosts, teamPosts, teamAction } from "./market.mjs";
 import { TEAM_HTML, TEAM_CSS, TEAM_JS } from "./team.mjs";
 // Sublease War Room API. Self-contained; index.mjs passes in its shared helpers.
 import { PLAN, TIPS, platformList } from "../src/client/war-room-data.js";
@@ -257,6 +258,9 @@ export async function handleSublease(request, env, path, h) {
   const team = { "/api/sublease/team": [TEAM_HTML, "text/html"], "/api/sublease/team.js": [TEAM_JS, "text/javascript"], "/api/sublease/team.css": [TEAM_CSS, "text/css"] }[path];
   if (team && request.method === "GET") return new Response(team[0], { headers: { "content-type": team[1] + "; charset=utf-8", "x-robots-tag": "noindex" } });
 
+  if (path === "/api/sublease/outside" && request.method === "GET")
+    return json({ items: await livePosts(env, new URL(request.url).searchParams.get("market")).catch(() => []) });
+
   // PayPal Instant Payment Notification: verified server-to-server, then extends the listing.
   if (path === "/api/sublease/paypal-ipn" && request.method === "POST") {
     const raw = await request.text();
@@ -413,6 +417,12 @@ export async function handleSublease(request, env, path, h) {
         "SELECT id,status,market_name,owner_email,created_at,paid_at,expires_at,json_extract(data_json,'$.title') title FROM sublease_listings ORDER BY created_at DESC LIMIT 100",
       ).all();
       return json({ items: results });
+    }
+    if (path === "/api/admin/sublease/outside") {
+      try {
+        if (request.method === "GET") return json({ items: await teamPosts(env) });
+        if (request.method === "POST") return json(await teamAction(env, await h.readJson(request)));
+      } catch (e) { return json({ error: e.status ? e.message : "Something went wrong." }, e.status || 500); }
     }
     if (path === "/api/admin/sublease/todo" && request.method === "GET") {
       const { results } = await env.DB.prepare(
