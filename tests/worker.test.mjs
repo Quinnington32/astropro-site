@@ -1427,3 +1427,10 @@ test("team page: no data without the key; marking pages keeps the group count", 
   const row = items.find((i) => i.id === "teamtest0001");
   assert.deepEqual([row.groups, row.pages], [7, 1]);
 });
+
+test("Esc only opens screens on its list", async () => {
+  const { parseSteps } = await import("../worker/esc.mjs");
+  const got = parseSteps('Sure: {"steps":[{"go":"landlord","say":"Ask them."},{"go":"delete_account","say":"x"},{"go":"groups","say":""}]}');
+  assert.deepEqual(got, [{ go: "landlord", say: "Ask them." }]);
+  assert.deepEqual(parseSteps("not json"), []);
+});
