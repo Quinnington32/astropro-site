@@ -1,4 +1,4 @@
-import { livePosts, teamPosts, teamAction } from "./market.mjs";
+import { postPhoto, livePosts, teamPosts, teamAction } from "./market.mjs";
 import { TEAM_HTML, TEAM_CSS, TEAM_JS } from "./team.mjs";
 // Sublease War Room API. Self-contained; index.mjs passes in its shared helpers.
 import { PLAN, TIPS, platformList } from "../src/client/war-room-data.js";
@@ -460,6 +460,13 @@ export async function handleSublease(request, env, path, h) {
       return json({ ok: true, groups: n });
     }
     return json({ error: "Endpoint not found." }, 404);
+  }
+
+  const om = path.match(/^\/api\/sublease\/outside\/photo\/([0-9a-f-]{36})$/);
+  if (om && request.method === "GET") {
+    const data = await postPhoto(env, om[1]);
+    if (!data) return new Response("Not found", { status: 404 });
+    return new Response(Uint8Array.from(atob(data.split(",")[1]), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "public, max-age=3600" } });
   }
 
   // Public photo
