@@ -190,8 +190,16 @@ export async function handleApp(request, env, path, h) {
         if (!row.expires_at || row.expires_at < want) { await env.DB.prepare("UPDATE sublease_listings SET expires_at=?, paid_at=COALESCE(paid_at,?) WHERE id=?").bind(want, new Date().toISOString(), row.id).run().catch(() => {}); row = await myListing(env, user); }
       }
       // Facebook groups our team has confirmed posting in for this listing (0 until someone records it).
-      const fb = row ? await env.DB.prepare("SELECT groups FROM sublease_boost WHERE listing_id=?").bind(row.id).first().catch(() => null) : null;
-      return h.json({ listing: row ? { ...(await listingOut(env, row)), fbGroups: fb?.groups || 0 } : null });
+      const fb = row ? await env.DB.prepare("SELECT groups, pages FROM sublease_boost WHERE listing_id=?").bind(row.id).first().catch(() => null) : null;
+      // Market rent is only what LeaseEscape itself has: the middle price of 3+ other live listings here with the same bedrooms.
+      let marketRent = null;
+      if (row) {
+        const beds = Number(JSON.parse(row.data_json).bedrooms);
+        const { results } = await env.DB.prepare("SELECT data_json FROM sublease_listings WHERE market=? AND status='live' AND id<>? AND (expires_at IS NULL OR expires_at>?) LIMIT 200").bind(row.market, row.id, new Date().toISOString()).all();
+        const rents = results.map((r) => { try { return JSON.parse(r.data_json); } catch { return {}; } }).filter((d) => Number(d.bedrooms) === beds && Number(d.rent) > 0).map((d) => Number(d.rent)).sort((a, b) => a - b);
+        if (rents.length >= 3) marketRent = { median: Math.round((rents[Math.floor((rents.length - 1) / 2)] + rents[Math.ceil((rents.length - 1) / 2)]) / 2), n: rents.length };
+      }
+      return h.json({ listing: row ? { ...(await listingOut(env, row)), fbGroups: fb?.groups || 0, fbPages: fb?.pages || 0, marketRent } : null });
     }
     // Partner sites the student picked. Nothing is sent to anyone from here.
     if (path === "/api/app/picks") {
@@ -427,9 +435,9 @@ export async function handleApp(request, env, path, h) {
       await env.DB.prepare("INSERT OR IGNORE INTO app_blocks (user_id,blocked_key,created_at) VALUES (?,?,?)").bind(user.id, key, new Date().toISOString()).run();
       return h.json({ ok: true });
     }
-    if (path === "/api/app/steve" && m === "POST") {
-      if (!env.ANTHROPIC_API_KEY) throw fail("Steve isn't connected yet.", 503);
-      if (!(await h.quota(env.DB, "steve:" + user.id + ":" + day, 80, Date.now() + 86400000))) throw fail("You've reached today's limit with Steve. Try again tomorrow.", 429);
+    if ((path === "/api/app/esc" || path === "/api/app/steve") && m === "POST") {
+      if (!env.ANTHROPIC_API_KEY) throw fail("Esc isn't connected yet.", 503);
+      if (!(await h.quota(env.DB, "steve:" + user.id + ":" + day, 80, Date.now() + 86400000))) throw fail("You've reached today's limit with Esc. Try again tomorrow.", 429);
       const b = await body();
       const q = clean(b.question, 1200);
       if (!q) throw fail("Ask a question.");
@@ -438,7 +446,7 @@ export async function handleApp(request, env, path, h) {
       while (history.length && history[0].role !== "user") history.shift();
       const system = STEVE + "\nStudent context: place \"" + clean(ctx.place, 80) + "\", must be out by " + clean(ctx.moveOut, 30) + ", current rent $" + (Number(ctx.rent) || "unknown") + ".";
       const res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "content-type": "application/json", "x-api-key": env.ANTHROPIC_API_KEY, "anthropic-version": "2023-06-01" }, body: JSON.stringify({ model: env.STEVE_MODEL || "claude-sonnet-5-5", max_tokens: 500, system, messages: [...history, { role: "user", content: q }] }) });
-      if (!res.ok) throw fail("Steve is busy. Try again in a minute.", 502);
+      if (!res.ok) throw fail("Esc is busy. Try again in a minute.", 502);
       const j = await res.json();
       return h.json({ reply: (j.content || []).map((p) => p.text || "").join("").trim() });
     }
@@ -448,7 +456,7 @@ export async function handleApp(request, env, path, h) {
   }
 }
 
-const STEVE = `You are Steve, the subleasing expert inside the ${"Sublease AI"} app. You help college students get out of leases and find subleases.
+const STEVE = `You are Esc, the subleasing expert inside the LeaseEscape app. You help college students get out of leases and find subleases.
 Voice: warm, direct, confident, plain words, short answers. No hype. You are an AI assistant and say so if asked.
 You know: how subleases, relets and lease takeovers differ; pricing against nearby listings; landlord consent and why to get it in writing; scam patterns (wire/gift-card/"deposit to hold", out-of-country renters, links to pay); tour safety; handover checklists.
-Rules: general information only, never legal advice; tell the student to check their lease and local rules. Never tell anyone to send money or bank details before a tour and a signed agreement. Never invent listings, prices, or laws: if unsure, say so and say how to check. If asked to do something the app can do (reprice, draft a reply, email the landlord), propose it in one sentence and ask for a yes. You cannot post to other websites yourself; you open the page with their text ready. Stay on subleasing and student housing.`;
+Rules: general information only, never legal advice; tell the student to check their lease and local rules. Never tell anyone to send money or bank details before a tour and a signed agreement. Never invent listings, prices, or laws: if unsure, say so and say how to check. If asked to do something the app can do (reprice, draft a reply, email the landlord), propose it in one sentence and ask for a yes. LeaseEscape never handles money and never gets the lease signed for them. They must be present at every showing. You cannot post to other websites yourself; you open the page with their text ready. Stay on subleasing and student housing.`;

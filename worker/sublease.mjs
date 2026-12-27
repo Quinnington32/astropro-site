@@ -432,6 +432,7 @@ export async function handleSublease(request, env, path, h) {
       const id = clean(body.id, 12), n = Math.max(0, Math.min(500, parseInt(body.groups, 10) || 0));
       if (!ID.test(id)) return json({ error: "Invalid listing id." }, 400);
       await env.DB.prepare("INSERT INTO sublease_boost (listing_id,groups,last_at,note) VALUES (?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET groups=excluded.groups, last_at=excluded.last_at, note=excluded.note").bind(id, n, now, clean(body.note, 120)).run();
+      if (body.pages !== undefined) await env.DB.prepare("UPDATE sublease_boost SET pages=? WHERE listing_id=?").bind(body.pages ? 1 : 0, id).run();
       return json({ ok: true, groups: n });
     }
     return json({ error: "Endpoint not found." }, 404);

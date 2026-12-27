@@ -72,6 +72,8 @@ before(async () => {
     "migrations/0027_watch.sql",
     "migrations/0028_weekly.sql",
     "migrations/0029_autopilot.sql",
+    "migrations/0017_sublease_boost.sql",
+    "migrations/0044_boost_pages.sql",
     "migrations/0043_sublease_picks.sql",
   ]) {
     const schema = await readFile(file, "utf8");
