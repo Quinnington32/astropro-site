@@ -189,7 +189,27 @@ export async function handleApp(request, env, path, h) {
         const want = new Date(Date.parse(row.created_at) + LIVE_DAYS * 86400000).toISOString();
         if (!row.expires_at || row.expires_at < want) { await env.DB.prepare("UPDATE sublease_listings SET expires_at=?, paid_at=COALESCE(paid_at,?) WHERE id=?").bind(want, new Date().toISOString(), row.id).run().catch(() => {}); row = await myListing(env, user); }
       }
-      return h.json({ listing: row ? await listingOut(env, row) : null });
+      // Facebook groups our team has confirmed posting in for this listing (0 until someone records it).
+      const fb = row ? await env.DB.prepare("SELECT groups FROM sublease_boost WHERE listing_id=?").bind(row.id).first().catch(() => null) : null;
+      return h.json({ listing: row ? { ...(await listingOut(env, row)), fbGroups: fb?.groups || 0 } : null });
+    }
+    // Partner sites the student picked. Nothing is sent to anyone from here.
+    if (path === "/api/app/picks") {
+      const row = await myListing(env, user);
+      if (!row) throw fail("You don't have a listing yet.", 404);
+      if (m === "GET") {
+        const r = await env.DB.prepare("SELECT sites FROM sublease_picks WHERE listing_id=?").bind(row.id).first();
+        return h.json({ sites: r ? JSON.parse(r.sites) : [] });
+      }
+      if (m === "POST") {
+        const b = await body();
+        const allowed = ["hotpads", "zumper", "dwellsy", "trovit", "diggz", "spareroom", "sublet", "rentdigs", "uloop", "leasebreak"];
+        const sites = Array.isArray(b.sites) ? allowed.filter((x) => b.sites.includes(x)) : [];
+        if (sites.length && b.consent !== true) throw fail("Check the approval box first.");
+        const now = new Date().toISOString();
+        await env.DB.prepare("INSERT INTO sublease_picks (listing_id,sites,consent_at,updated_at) VALUES (?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET sites=excluded.sites, consent_at=excluded.consent_at, updated_at=excluded.updated_at").bind(row.id, JSON.stringify(sites), now, now).run();
+        return h.json({ sites });
+      }
     }
     if (path === "/api/app/listing" && m === "POST") {
       if (!user.email) throw fail("Add an email to your account so students can reach you.", 400);
@@ -285,6 +305,7 @@ export async function handleApp(request, env, path, h) {
       for (const id of ids) {
         stmts.push(env.DB.prepare("DELETE FROM sublease_photos WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_leads WHERE listing_id=?").bind(id));
+        stmts.push(env.DB.prepare("DELETE FROM sublease_picks WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_listings WHERE id=?").bind(id));
       }
       for (const t of ["app_sessions", "app_devices", "app_blocks", "app_subscriptions"]) stmts.push(env.DB.prepare("DELETE FROM " + t + " WHERE user_id=?").bind(user.id));

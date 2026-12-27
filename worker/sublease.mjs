@@ -761,6 +761,7 @@ ${perks.length > 1 ? '<div class="perks">' + perks.slice(1).map((x) => "<b>+ " +
       await env.DB.batch([
         env.DB.prepare("DELETE FROM sublease_leads WHERE listing_id=?").bind(row.id),
         env.DB.prepare("DELETE FROM sublease_progress WHERE listing_id=?").bind(row.id),
+        env.DB.prepare("DELETE FROM sublease_picks WHERE listing_id=?").bind(row.id),
         env.DB.prepare("DELETE FROM sublease_photos WHERE listing_id=?").bind(row.id),
         env.DB.prepare("DELETE FROM sublease_listings WHERE id=?").bind(row.id),
       ]);

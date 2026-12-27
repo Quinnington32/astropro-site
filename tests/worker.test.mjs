@@ -72,6 +72,7 @@ before(async () => {
     "migrations/0027_watch.sql",
     "migrations/0028_weekly.sql",
     "migrations/0029_autopilot.sql",
+    "migrations/0043_sublease_picks.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1393,4 +1394,17 @@ test("sublease free tier: live at once for 30 days, two per email, upgrades to p
   const up = await (await api("/manage/" + made.id, { headers: { "x-manage-token": made.manageToken } })).json();
   assert.equal(up.tier, "paid");
   assert.ok(up.paidAt);
+});
+
+test("app partner picks: saved only with approval, unknown sites dropped", async () => {
+  const email = "picks.student@example.com";
+  await db.prepare("INSERT OR REPLACE INTO app_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0)").bind(email, createHash("sha256").update(email + ":333333").digest("hex"), Date.now() + 600000).run();
+  const json = { "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.201" };
+  const { token } = await (await mf.dispatchFetch(origin + "/api/app/auth/verify", { method: "POST", headers: json, body: JSON.stringify({ email, code: "333333" }) })).json();
+  const call = (method, body) => mf.dispatchFetch(origin + "/api/app/picks", { method, headers: { ...json, Authorization: "Bearer " + token }, body: body && JSON.stringify(body) });
+  assert.equal((await call("GET")).status, 404);
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)").bind("pickstest001", "h", "live", "housing-kent", "Kent, OH", email, "{}", new Date().toISOString(), new Date().toISOString()).run();
+  assert.equal((await call("POST", { sites: ["zumper"] })).status, 400);
+  assert.deepEqual((await (await call("POST", { sites: ["zumper", "bogus"], consent: true })).json()).sites, ["zumper"]);
+  assert.deepEqual((await (await call("GET")).json()).sites, ["zumper"]);
 });
