@@ -37,6 +37,7 @@ before(async () => {
         { type: "ESModule", path: "worker/sublease-redirects.mjs" },
         { type: "ESModule", path: "worker/sublease.mjs" },
         { type: "ESModule", path: "worker/team.mjs" },
+        { type: "ESModule", path: "worker/esc.mjs" },
         { type: "ESModule", path: "worker/app.mjs" },
         { type: "ESModule", path: "src/client/war-room-data.js" },
         { type: "ESModule", path: "src/data/sublease-extra.mjs" },
