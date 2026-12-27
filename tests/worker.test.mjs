@@ -36,6 +36,7 @@ before(async () => {
         { type: "ESModule", path: "worker/market-links.mjs" },
         { type: "ESModule", path: "worker/sublease-redirects.mjs" },
         { type: "ESModule", path: "worker/sublease.mjs" },
+        { type: "ESModule", path: "worker/team.mjs" },
         { type: "ESModule", path: "worker/app.mjs" },
         { type: "ESModule", path: "src/client/war-room-data.js" },
         { type: "ESModule", path: "src/data/sublease-extra.mjs" },
@@ -1409,4 +1410,19 @@ test("app partner picks: saved only with approval, unknown sites dropped", async
   assert.equal((await call("POST", { sites: ["zumper"] })).status, 400);
   assert.deepEqual((await (await call("POST", { sites: ["zumper", "bogus"], consent: true })).json()).sites, ["zumper"]);
   assert.deepEqual((await (await call("GET")).json()).sites, ["zumper"]);
+});
+
+test("team page: no data without the key; marking pages keeps the group count", async () => {
+  const page = await mf.dispatchFetch(origin + "/api/sublease/team");
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /team to-do/);
+  assert.equal((await mf.dispatchFetch(origin + "/api/admin/sublease/todo")).status, 401);
+  const h = { Authorization: "Bearer " + token, "Content-Type": "application/json" };
+  await db.prepare("INSERT INTO sublease_listings (id,token_hash,status,market,market_name,owner_email,data_json,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?,?)").bind("teamtest0001", "h", "live", "housing-kent", "Kent, OH", "t@example.com", JSON.stringify({ title: "Team test", rent: 500 }), new Date().toISOString(), new Date().toISOString()).run();
+  const mark = (b) => mf.dispatchFetch(origin + "/api/admin/sublease/boost", { method: "POST", headers: h, body: JSON.stringify({ id: "teamtest0001", ...b }) });
+  await mark({ groups: 7 });
+  await mark({ pages: true });
+  const items = (await (await mf.dispatchFetch(origin + "/api/admin/sublease/todo", { headers: h })).json()).items;
+  const row = items.find((i) => i.id === "teamtest0001");
+  assert.deepEqual([row.groups, row.pages], [7, 1]);
 });

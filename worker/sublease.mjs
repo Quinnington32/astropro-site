@@ -1,3 +1,4 @@
+import { TEAM_HTML, TEAM_CSS, TEAM_JS } from "./team.mjs";
 // Sublease War Room API. Self-contained; index.mjs passes in its shared helpers.
 import { PLAN, TIPS, platformList } from "../src/client/war-room-data.js";
 import { stateNotes, defaultStateNote } from "../src/data/sublease-extra.mjs";
@@ -252,6 +253,10 @@ export async function handleSublease(request, env, path, h) {
   const ip = request.headers.get("cf-connecting-ip") || "unknown";
   const day = new Date().toISOString().slice(0, 10);
 
+  // Team to-do page. Static files only; its data comes from the key-protected admin API.
+  const team = { "/api/sublease/team": [TEAM_HTML, "text/html"], "/api/sublease/team.js": [TEAM_JS, "text/javascript"], "/api/sublease/team.css": [TEAM_CSS, "text/css"] }[path];
+  if (team && request.method === "GET") return new Response(team[0], { headers: { "content-type": team[1] + "; charset=utf-8", "x-robots-tag": "noindex" } });
+
   // PayPal Instant Payment Notification: verified server-to-server, then extends the listing.
   if (path === "/api/sublease/paypal-ipn" && request.method === "POST") {
     const raw = await request.text();
@@ -409,6 +414,12 @@ export async function handleSublease(request, env, path, h) {
       ).all();
       return json({ items: results });
     }
+    if (path === "/api/admin/sublease/todo" && request.method === "GET") {
+      const { results } = await env.DB.prepare(
+        "SELECT l.id,l.market_name market,l.owner_email email,l.created_at created,json_extract(l.data_json,'$.title') title,json_extract(l.data_json,'$.rent') rent,b.groups,b.pages,p.sites FROM sublease_listings l LEFT JOIN sublease_boost b ON b.listing_id=l.id LEFT JOIN sublease_picks p ON p.listing_id=l.id WHERE l.status='live' AND (l.expires_at IS NULL OR l.expires_at>?) ORDER BY l.created_at DESC LIMIT 300",
+      ).bind(now).all();
+      return json({ items: results.map((r) => { let sites = []; try { sites = JSON.parse(r.sites || "[]"); } catch {} return { ...r, groups: r.groups || 0, pages: r.pages || 0, sites }; }) });
+    }
     if (path === "/api/admin/sublease/stats" && request.method === "GET") {
       const { results } = await env.DB.prepare("SELECT day,name,n FROM sublease_events WHERE day >= date('now','-30 day') ORDER BY day DESC").all();
       const byDay = {};
@@ -429,7 +440,10 @@ export async function handleSublease(request, env, path, h) {
     }
     if (path === "/api/admin/sublease/boost" && request.method === "POST") {
       const body = await h.readJson(request);
-      const id = clean(body.id, 12), n = Math.max(0, Math.min(500, parseInt(body.groups, 10) || 0));
+      const id = clean(body.id, 12);
+      // Marking our pages alone must not wipe the group count already saved.
+      const prev = await env.DB.prepare("SELECT groups FROM sublease_boost WHERE listing_id=?").bind(id).first().catch(() => null);
+      const n = body.groups === undefined ? prev?.groups || 0 : Math.max(0, Math.min(500, parseInt(body.groups, 10) || 0));
       if (!ID.test(id)) return json({ error: "Invalid listing id." }, 400);
       await env.DB.prepare("INSERT INTO sublease_boost (listing_id,groups,last_at,note) VALUES (?,?,?,?) ON CONFLICT(listing_id) DO UPDATE SET groups=excluded.groups, last_at=excluded.last_at, note=excluded.note").bind(id, n, now, clean(body.note, 120)).run();
       if (body.pages !== undefined) await env.DB.prepare("UPDATE sublease_boost SET pages=? WHERE listing_id=?").bind(body.pages ? 1 : 0, id).run();
