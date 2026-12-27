@@ -7471,10 +7471,15 @@
       {
         "id": "housing-state-college-pa-property-blue-course-commons",
         "name": "Blue Course Commons",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Blue%20Course%20Commons%2C%20State%20College%2C%20PA",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Blue+Course+Commons%2C+State+College%2C+PA",
         "summary": "Student apartment community near Penn State University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
-        "pick": 3
+        "pick": 3,
+        "website": "https://www.livebluecourse.com/",
+        "source": "https://www.livebluecourse.com/",
+        "photo": "assets/housing/housing-state-college-pa-property-blue-course-commons.jpg",
+        "photoAlt": "Blue Course Commons townhomes in State College, PA",
+        "photoApproved": true
       },
       {
         "id": "housing-state-college-pa-property-lion-s-gate-apartments",
@@ -7506,18 +7511,29 @@
       {
         "id": "housing-west-lafayette-in-property-hub-on-campus-west-lafayette",
         "name": "Hub on Campus West Lafayette",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Hub%20on%20Campus%20West%20Lafayette%2C%20West%20Lafayette%2C%20IN",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Hub+on+Campus+West+Lafayette%2C+West+Lafayette%2C+IN",
         "summary": "Student apartment community near Purdue University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
-        "pick": 2
+        "pick": 2,
+        "website": "https://huboncampus.com/west-lafayette-state-street/",
+        "source": "https://huboncampus.com/west-lafayette-state-street/",
+        "photo": "assets/housing/housing-west-lafayette-in-property-hub-on-campus-west-lafayette.jpg",
+        "photoAlt": "Rooftop pool at Hub on Campus West Lafayette near Purdue",
+        "photoApproved": true
       },
       {
         "id": "housing-west-lafayette-in-property-fuse-apartments",
         "name": "FUSE Apartments",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=FUSE%20Apartments%2C%20West%20Lafayette%2C%20IN",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=FUSE+Apartments%2C+West+Lafayette%2C+IN",
         "summary": "Student apartment community near Purdue University. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
-        "pick": 3
+        "pick": 3,
+        "website": "https://fuse-living.com/",
+        "address": "720 Northwestern Ave",
+        "source": "https://fuse-living.com/",
+        "photo": "assets/housing/housing-west-lafayette-in-property-fuse-apartments.jpg",
+        "photoAlt": "FUSE student apartments in West Lafayette, IN, near Purdue",
+        "photoApproved": true
       },
       {
         "id": "housing-west-lafayette-in-property-the-landing-apartments",
@@ -7642,12 +7658,15 @@
       {
         "id": "housing-athens-ga-property-georgia-heights",
         "name": "Georgia Heights",
-        "verifiedAt": "2026-11-25",
-        "maps": "https://www.google.com/maps/search/?api=1&query=Georgia%20Heights%2C%20Athens%2C%20GA",
+        "verifiedAt": "2026-11-16",
+        "maps": "https://www.google.com/maps/search/?api=1&query=Georgia+Heights%2C+Athens%2C+GA",
         "summary": "Student apartment community near University of Georgia. Check the property's own site for floor plans, pricing and its relet or sublease rules.",
         "pick": 1,
-        "website": "https://www.americancampus.com/student-apartments/ga/athens/georgia-heights",
-        "source": "https://www.americancampus.com/student-apartments/ga/athens/georgia-heights"
+        "website": "https://georgiaheights.com/",
+        "source": "https://georgiaheights.com/",
+        "photo": "assets/housing/housing-athens-ga-property-georgia-heights.jpg",
+        "photoAlt": "Courtyard at Georgia Heights student apartments in Athens, GA",
+        "photoApproved": true
       },
       {
         "id": "housing-athens-ga-property-one-athens",
