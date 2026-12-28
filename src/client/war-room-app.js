@@ -277,7 +277,7 @@ export async function mountWarRoom(h) {
     if (pending || freeTier || postTier) {
       const pb = h.payBase;
       const u = new URL("https://www.paypal.com/cgi-bin/webscr");
-      u.searchParams.set("cmd", "_xclick"); u.searchParams.set("business", pb.business);
+      u.searchParams.set("cmd", "_xclick");  u.searchParams.set("landing_page", "Billing"); u.searchParams.set("business", pb.business);
       u.searchParams.set("item_name", "Sublease War Room listing — " + l.marketName); u.searchParams.set("item_number", l.id);
       u.searchParams.set("amount", Number(pb.price).toFixed(2)); u.searchParams.set("currency_code", "USD"); u.searchParams.set("no_shipping", "1");
       u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + saved);

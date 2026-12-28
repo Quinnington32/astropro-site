@@ -166,7 +166,7 @@ function startPage() {
   }
   const buildPayUrl = () => {
     const url = new URL("https://www.paypal.com/cgi-bin/webscr");
-    url.searchParams.set("cmd", "_xclick");
+    url.searchParams.set("cmd", "_xclick");  url.searchParams.set("landing_page", "Billing");
     url.searchParams.set("business", payBtn.dataset.business);
     url.searchParams.set("item_name", "AstroPro Sublease War Room: 60-day listing, Facebook group posts, weekly landlord emails");
     url.searchParams.set("item_number", payCode);
@@ -339,7 +339,7 @@ function startPage() {
   // Plan picker: Post ($15) or War Room ($39.99). Each button goes to PayPal for that amount with this listing's id as the item number.
   const planPayUrl = (plan, id, token, amount) => {
     const u = new URL("https://www.paypal.com/cgi-bin/webscr");
-    u.searchParams.set("cmd", "_xclick");
+    u.searchParams.set("cmd", "_xclick");  u.searchParams.set("landing_page", "Billing");
     u.searchParams.set("business", payBtn.dataset.business);
     u.searchParams.set("item_name", plan === "post" ? "AstroPro Student Resource Center: Post plan (live listing, Facebook page and group posts)" : "AstroPro Sublease War Room: Post plan plus the full War Room");
     u.searchParams.set("item_number", id);
@@ -381,7 +381,7 @@ function startPage() {
       up.hidden = !free;
       if (free) {
         const u = new URL("https://www.paypal.com/cgi-bin/webscr");
-        u.searchParams.set("cmd", "_xclick");
+        u.searchParams.set("cmd", "_xclick");  u.searchParams.set("landing_page", "Billing");
         u.searchParams.set("business", payBtn.dataset.business);
         u.searchParams.set("item_name", "AstroPro Sublease War Room: Facebook page post, group shares, 60-day listing");
         u.searchParams.set("item_number", id);
@@ -744,7 +744,7 @@ async function managePage() {
       ["Get messages", data.leads.length ? "done" : "todo", data.leads.length ? data.leads.length + " message" + (data.leads.length === 1 ? "" : "s") + " so far." : "Post your listing using the launch kit below."],
     ];
     const payUrl = new URL("https://www.paypal.com/cgi-bin/webscr");
-    payUrl.searchParams.set("cmd", "_xclick");
+    payUrl.searchParams.set("cmd", "_xclick");  payUrl.searchParams.set("landing_page", "Billing");
     payUrl.searchParams.set("business", payBase.business);
     payUrl.searchParams.set("item_name", "Sublease War Room listing — " + l.marketName);
     payUrl.searchParams.set("item_number", l.id);
@@ -1078,7 +1078,7 @@ managePage();
   const price = { post: Number(root.dataset.postPrice || 15), warroom: fromPost ? Number(root.dataset.upgradePrice || 24.99) : Number(root.dataset.price) };
   const payUrl = (plan) => {
     const u = new URL("https://www.paypal.com/cgi-bin/webscr");
-    u.searchParams.set("cmd", "_xclick");
+    u.searchParams.set("cmd", "_xclick");  u.searchParams.set("landing_page", "Billing");
     u.searchParams.set("business", root.dataset.business);
     u.searchParams.set("item_name", plan === "post" ? "AstroPro Student Resource Center: Post plan (live listing, Facebook page and group posts)" : fromPost ? "AstroPro Sublease War Room: upgrade from the Post plan" : "AstroPro Sublease War Room: Post plan plus the full War Room");
     u.searchParams.set("item_number", id);

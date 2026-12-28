@@ -774,7 +774,7 @@ function setupPartnerPay() {
     if (payLink && business) {
       if (ready) {
         const url = new URL("https://www.paypal.com/cgi-bin/webscr");
-        url.searchParams.set("cmd", "_xclick");
+        url.searchParams.set("cmd", "_xclick");  url.searchParams.set("landing_page", "Billing");
         url.searchParams.set("business", business);
         url.searchParams.set(
           "item_name",
