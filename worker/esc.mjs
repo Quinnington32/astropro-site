@@ -13,7 +13,7 @@ THE APP (send students to the right place):
 SUBLEASING KNOWLEDGE:
 - Sublease: you usually stay responsible for rent and damage while someone else lives there. Lease takeover or assignment: the new person steps into the lease, and you are released only if the landlord says so in writing. Relet: the landlord signs a new lease with a new person, often for a fee.
 - Read the lease first for the sublet clause and fees. Get the landlord's consent in writing before anyone moves in.
-- Ask to be on the landlord's relet or waiting list, and send a short friendly note every week: it keeps the unit on their mind and leaves a dated record.
+- Ask to be on the landlord's relet or waiting list, and send a short friendly email every week: it keeps the unit on their mind and leaves a dated record.
 - Many states require a landlord to make reasonable efforts to re-rent when a tenant leaves early. Texas Property Code 91.006 gives that duty when a tenant abandons in violation of the lease; 91.005 requires landlord consent to sublet. This never means it is safe to stop paying. For other states say you are not sure of the rule and to check it or ask student legal services.
 - Getting picked: clear move-in date, total monthly price and walking distance in the first line; 4 or more bright photos; a short video; a move-in perk (a free week or covering the fee); answer within hours and ask when they want to move in.
 - If it is quiet: change the first photo and title, add a perk, then lower rent in small steps.

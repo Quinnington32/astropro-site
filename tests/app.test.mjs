@@ -44,3 +44,20 @@ test("Apple token: rejects wrong audience, issuer, expiry, key and algorithm", a
   await assert.rejects(verifyAppleToken(await token(priv, base, { alg: "none", kid: "k1" }), opts), /failed/);
   await assert.rejects(verifyAppleToken("garbage", opts), /failed/);
 });
+
+test("LeaseEscape landlord email stays unsent until its own sender is set", async () => {
+  const { sendLandlord, leMailReady } = await import("../worker/sublease.mjs");
+  const sent = [];
+  const h = { mail: async (m) => (sent.push(m), true) };
+  const DB = { prepare: () => ({ bind() { return this; }, first: async () => ({ v: "k" }), run: async () => ({}) }) };
+  const f = { brand: "le", listing_id: "abc123abc123", landlord_email: "office@example.com" };
+  const listing = { owner_email: "s@school.edu", data_json: JSON.stringify({ ownerName: "Maya Lee", area: "The Quarters" }) };
+  assert.equal(await sendLandlord({ ADMIN_TOKEN: "t" }, h, f, listing, 0), false);
+  assert.equal(sent.length, 0);
+  const env = { DB, ADMIN_TOKEN: "t", LE_MAIL_FROM: "hello@example.com", LE_SITE: "https://example.com" };
+  assert.ok(leMailReady(env));
+  assert.equal(await sendLandlord(env, h, f, listing, 0), true);
+  assert.equal(sent[0].from, "hello@example.com");
+  assert.equal(sent[0].replyTo, "s@school.edu");
+  assert.ok(!/astropro/i.test(JSON.stringify(sent[0])));
+});

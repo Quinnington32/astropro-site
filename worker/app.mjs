@@ -2,7 +2,7 @@ import { ESC_SYSTEM, ESC_CHAT_EXTRA, ESC_GUIDE, parseSteps } from "./esc.mjs";
 // LeaseEscape mobile app API. Self-contained, like sublease.mjs: index.mjs passes in its shared helpers.
 // Accounts: emailed 6-digit code or Sign in with Apple. Sessions are random bearer tokens, stored only as hashes.
 import { readPost, addPost } from "./market.mjs";
-import { validateListing, validatePhotos } from "./sublease.mjs";
+import { validateListing, validatePhotos, sendLandlord, leMailReady } from "./sublease.mjs";
 const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,190}\.[^\s@]{2,}$/;
 const SESSION_DAYS = 90;
 const CODE_MINUTES = 10;
@@ -221,6 +221,41 @@ export async function handleApp(request, env, path, h) {
         return h.json({ sites });
       }
     }
+    // Weekly landlord email, sent for the student. Replies go to the student.
+    if (path === "/api/app/landlord" && (m === "GET" || m === "POST")) {
+      const row = await myListing(env, user);
+      const view = async () => {
+        const f = row ? await env.DB.prepare("SELECT landlord_email email, landlord_name name, active, sent, last_sent lastSent FROM sublease_landlord WHERE listing_id=?").bind(row.id).first() : null;
+        return { landlord: f && f.active ? f : null, ready: leMailReady(env) };
+      };
+      if (m === "GET") return h.json(await view());
+      if (!row) throw fail("Create your listing first.", 404);
+      const b = await body();
+      if (b.off === true) {
+        await env.DB.prepare("UPDATE sublease_landlord SET active=0 WHERE listing_id=?").bind(row.id).run();
+        return h.json(await view());
+      }
+      if (!["live", "paused"].includes(row.status)) throw fail("Your listing needs to be live first.");
+      if (b.consent !== true) throw fail("Tick the box so we can email your landlord for you.");
+      const email = String(b.email || "").trim().toLowerCase().slice(0, 200);
+      if (!/^[^\s@,;<>"]+@[^\s@,;<>"]+\.[a-z]{2,}$/.test(email)) throw fail("Enter your landlord's email address.");
+      if (email === String(row.owner_email).toLowerCase()) throw fail("That's your own email. Enter your landlord's.");
+      const name = String(b.name || "").replace(/[\r\n<>]/g, " ").trim().slice(0, 80);
+      const cur = await env.DB.prepare("SELECT landlord_email, active, brand, sent, next_at FROM sublease_landlord WHERE listing_id=?").bind(row.id).first();
+      // Don't switch off a website email that is already running while ours can't send yet.
+      if (cur && cur.active && !cur.brand && !leMailReady(env)) throw fail("A weekly email is already running for this listing.", 409);
+      const fresh = !cur || cur.landlord_email !== email;
+      if (fresh && !(await h.quota(env.DB, "appll:" + user.id + ":" + day, 3, Date.now() + 86400000))) throw fail("Too many changes today. Try again tomorrow.", 429);
+      const now = new Date().toISOString();
+      await env.DB.prepare("INSERT INTO sublease_landlord (listing_id,landlord_email,landlord_name,property,note,active,sent,next_at,created_at,brand) VALUES (?,?,?,'','',1,0,?,?,'le') ON CONFLICT(listing_id) DO UPDATE SET landlord_email=excluded.landlord_email, landlord_name=excluded.landlord_name, active=1, brand='le', sent=?, next_at=?")
+        .bind(row.id, email, name, now, now, fresh ? 0 : cur.sent, fresh ? now : cur.next_at).run();
+      if (fresh && leMailReady(env)) {
+        const f = await env.DB.prepare("SELECT * FROM sublease_landlord WHERE listing_id=?").bind(row.id).first();
+        if (await sendLandlord(env, h, f, row, 0)) await env.DB.prepare("UPDATE sublease_landlord SET sent=1, last_sent=?, next_at=? WHERE listing_id=?").bind(now, new Date(Date.now() + 7 * 86400000).toISOString(), row.id).run();
+      }
+      return h.json(await view());
+    }
+
     if (path === "/api/app/listing" && m === "POST") {
       if (!user.email) throw fail("Add an email to your account so students can reach you.", 400);
       if (await myListing(env, user)) throw fail("You already have a listing. Update it instead.", 409);
@@ -317,6 +352,7 @@ export async function handleApp(request, env, path, h) {
         stmts.push(env.DB.prepare("DELETE FROM sublease_photos WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_leads WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_picks WHERE listing_id=?").bind(id));
+        stmts.push(env.DB.prepare("DELETE FROM sublease_landlord WHERE listing_id=?").bind(id));
         stmts.push(env.DB.prepare("DELETE FROM sublease_listings WHERE id=?").bind(id));
       }
       for (const t of ["app_sessions", "app_devices", "app_blocks", "app_subscriptions"]) stmts.push(env.DB.prepare("DELETE FROM " + t + " WHERE user_id=?").bind(user.id));

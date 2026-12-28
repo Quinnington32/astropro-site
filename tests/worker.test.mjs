@@ -78,6 +78,7 @@ before(async () => {
     "migrations/0017_sublease_boost.sql",
     "migrations/0044_boost_pages.sql",
     "migrations/0045_market_posts.sql",
+    "migrations/0046_landlord_brand.sql",
     "migrations/0043_sublease_picks.sql",
     "migrations/0045_market_posts.sql",
   ]) {

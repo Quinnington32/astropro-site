@@ -1130,15 +1130,21 @@ const hmacTok = async (env, msg) => {
   return Array.from(new Uint8Array(sig).slice(0, 16), (b) => b.toString(16).padStart(2, "0")).join("");
 };
 const LL_MAX = 12;
-// The weekly note to a landlord. Sent from support@ but in the student's name, and replies go to the student.
-const sendLandlord = async (env, h, f, listing, n) => {
+// LeaseEscape emails need their own sender and web address. Until both are set, nothing is sent.
+export const leMailReady = (env) => !!(env.LE_MAIL_FROM && env.LE_SITE);
+// The weekly email to a landlord. Sent from support@ but in the student's name, and replies go to the student.
+export const sendLandlord = async (env, h, f, listing, n) => {
+  const le = f.brand === "le";
+  if (le && !leMailReady(env)) return false;
+  const brand = le ? "LeaseEscape" : "AstroPro";
+  const via = le ? "LeaseEscape" : "the AstroPro Student Resource Center";
   const d = JSON.parse(listing.data_json);
   const who = d.ownerName || "A tenant";
   const first = String(who).split(/\s+/)[0];
   const prop = f.property || d.area || "my unit";
   const greet = f.landlord_name ? "Hello " + f.landlord_name + "," : "Hello,";
   const ends = d.endDate ? " (my lease is available from " + d.startDate + " to " + d.endDate + ")" : "";
-  const stop = SITE(env) + "/api/sublease/landlord-stop?id=" + f.listing_id + "&t=" + (await hmacTok(env, "ll:" + f.listing_id));
+  const stop = (le ? env.LE_SITE : SITE(env)) + "/api/sublease/landlord-stop?id=" + f.listing_id + "&t=" + (await hmacTok(env, "ll:" + f.listing_id));
   const body =
     n === 0
       ? [greet, "I'm reaching out to confirm that I'm on the relet list for " + prop + ". I'm doing everything I can on my end to find a qualified tenant, and I want to make sure you're also keeping my unit on your list" + ends + ".", "Could you please reply to confirm that I'm on the list, and let me know where my unit stands?"]
@@ -1147,10 +1153,10 @@ const sendLandlord = async (env, h, f, listing, n) => {
         : [greet, "I'm following up on my relet for " + prop + ". Could you let me know the current status, and whether my unit is still on your relet list? I'm happy to send over any tenant I find so you can start the application right away."];
   if (f.note) body.push(String(f.note));
   body.push("Thank you for your time and help.", "Best,", who);
-  const foot = "This weekly check-in was set up by " + who + " using the AstroPro Student Resource Center. Replies go directly to " + first + ". To stop these emails: " + stop;
-  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#172447;max-width:560px">' + body.map((l) => "<p>" + htmlEsc(l) + "</p>").join("") + '<p style="font-size:12px;color:#667085;border-top:1px solid #e5e2d8;padding-top:10px">This weekly check-in was set up by ' + htmlEsc(who) + " using the AstroPro Student Resource Center. Replies go directly to " + htmlEsc(first) + '. <a href="' + htmlEsc(stop) + '">Stop these emails</a></p></div>';
+  const foot = "This weekly check-in was set up by " + who + " using " + via + ". Replies go directly to " + first + ". To stop these emails: " + stop;
+  const html = '<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.6;color:#172447;max-width:560px">' + body.map((l) => "<p>" + htmlEsc(l) + "</p>").join("") + '<p style="font-size:12px;color:#667085;border-top:1px solid #e5e2d8;padding-top:10px">This weekly check-in was set up by ' + htmlEsc(who) + " using " + via + ". Replies go directly to " + htmlEsc(first) + '. <a href="' + htmlEsc(stop) + '">Stop these emails</a></p></div>';
   const subject = (n === 0 ? "Confirming my spot on the relet list: " : "Relet update request: ") + String(prop).slice(0, 70);
-  return !!(await h.mail?.({ to: f.landlord_email, replyTo: listing.owner_email, fromName: who + " via AstroPro", subject, text: body.join("\n\n") + "\n\n--\n" + foot, html }).catch(() => false));
+  return !!(await h.mail?.({ to: f.landlord_email, replyTo: listing.owner_email, fromName: who + " via " + brand, from: le ? env.LE_MAIL_FROM : undefined, subject, text: body.join("\n\n") + "\n\n--\n" + foot, html }).catch(() => false));
 };
 const mailHtml = (heading, lines, label, url, site) => {
   const base = site || "https://astroprostudentresourcecenter.com";
@@ -1376,8 +1382,8 @@ export async function runSubleaseJobs(env, h) {
     await h.notify?.("Paid but has not filled out the form (" + owed.length + ")", "These students paid $39 and have not submitted their listing yet:\n\n" + owed.join("\n") + "\n\nA reminder goes out automatically. You can also reach out yourself.");
   // Weekly landlord check-ins (live or paused listings only)
   const { results: ll } = await env.DB.prepare(
-    "SELECT f.*, l.data_json, l.owner_email FROM sublease_landlord f JOIN sublease_listings l ON l.id=f.listing_id WHERE f.active=1 AND f.sent < ? AND f.next_at <= ? AND l.status IN ('live','paused') LIMIT 25",
-  ).bind(LL_MAX, new Date().toISOString()).all().catch(() => ({ results: [] }));
+    "SELECT f.*, l.data_json, l.owner_email FROM sublease_landlord f JOIN sublease_listings l ON l.id=f.listing_id WHERE f.active=1 AND f.sent < ? AND f.next_at <= ? AND l.status IN ('live','paused') AND (f.brand IS NULL OR ?=1) LIMIT 25",
+  ).bind(LL_MAX, new Date().toISOString(), leMailReady(env) ? 1 : 0).all().catch(() => ({ results: [] }));
   for (const f of ll) {
     const ok = await sendLandlord(env, h, f, f, f.sent);
     const nextAt = new Date(Date.now() + (ok ? 7 * 86400000 : 3600000)).toISOString();
