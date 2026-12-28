@@ -187,16 +187,16 @@ function startPage() {
     form.classList.toggle("sl-quick", on);
     const h2 = wrap.querySelector("h2"), p1 = wrap.querySelector("h2 + p");
     if (on) {
-      h2.textContent = "List your place free";
-      p1.textContent = "About two minutes. Your listing goes live right away for 30 days and students can message you from it.";
-      submitBtn.textContent = "Publish my free listing";
+      h2.textContent = "List your place";
+      p1.textContent = "About two minutes. Fill this in, then pick how you want us to promote it.";
+      submitBtn.textContent = "Continue";
     } else {
       h2.textContent = "Thank you! Now tell us about your place.";
       p1.textContent = "This takes about five minutes. Your listing goes live for 60 days as soon as PayPal confirms your payment.";
       submitBtn.textContent = "Publish my listing";
     }
     const pf = $("[data-sl-paidfirst]");
-    if (pf) pf.hidden = !on;
+    if (pf) pf.hidden = true;
   };
   const enterFree = () => { gate.hidden = true; wrap.hidden = false; setFree(true); };
   $("[data-sl-gofree]")?.addEventListener("click", () => { enterFree(); wrap.scrollIntoView({ behavior: "smooth", block: "start" }); });
@@ -306,7 +306,7 @@ function startPage() {
       marketName,
       photos,
       payCode: freeMode ? "" : payCode,
-      free: freeMode,
+      free: false, // the website no longer has a free tier: the listing is saved, then they pick Post or War Room
       consent: $("#slConsent").checked,
     };
     if (freeMode) {
@@ -328,14 +328,42 @@ function startPage() {
       try {
         localStorage.setItem("astropro.sublease." + out.id, out.manageToken);
       } catch {}
-      // Free listings go straight to the full War Room sales page, with their listing attached.
-      if (freeMode) { location.href = "sublease-upgrade.html#" + out.id + "." + out.manageToken; return; }
+      // Quick form: the listing is saved but not live. Ask which plan they want, then send them to PayPal.
+      if (freeMode) { showPlans(out.id, out.manageToken); return; }
       showSuccess(out.id, link, out.live, out.emailed, body.ownerEmail, freeMode, out.manageToken);
     } catch (e) {
       say(msg, e.message);
       btn.disabled = false;
     }
   });
+  // Plan picker: Post ($15) or War Room ($39.99). Each button goes to PayPal for that amount with this listing's id as the item number.
+  const planPayUrl = (plan, id, token, amount) => {
+    const u = new URL("https://www.paypal.com/cgi-bin/webscr");
+    u.searchParams.set("cmd", "_xclick");
+    u.searchParams.set("business", payBtn.dataset.business);
+    u.searchParams.set("item_name", plan === "post" ? "AstroPro Student Resource Center: Post plan (live listing, Facebook page and group posts)" : "AstroPro Sublease War Room: Post plan plus the full War Room");
+    u.searchParams.set("item_number", id);
+    u.searchParams.set("amount", Number(amount).toFixed(2));
+    u.searchParams.set("currency_code", "USD");
+    u.searchParams.set("no_shipping", "1");
+    u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + token);
+    u.searchParams.set("cancel_return", location.origin + "/sublease-upgrade.html#" + id + "." + token);
+    return u.href;
+  };
+  function showPlans(id, token) {
+    const root = $("[data-sublease-start]");
+    const warPrice = Number(root.dataset.price).toFixed(2), postPrice = Number(root.dataset.postPrice || 15).toFixed(2);
+    const modal = document.createElement("div");
+    modal.className = "sl-modal";
+    modal.innerHTML = `<div class="sl-modal-box" role="dialog" aria-modal="true" aria-labelledby="slPlanH"><h2 id="slPlanH">Your listing is saved. Pick your plan.</h2><p>Choose how you want us to promote it. Your listing goes live the moment your payment is confirmed.</p><div class="sl-plans"><div class="sl-plan-card"><span class="sl-plan-tag">Post</span><h3>$${postPrice}</h3><ul><li>Live on the AstroPro Student Resource Center</li><li>We post it on our main Facebook page</li><li>We share it into every student group in your city that we have access to</li></ul><p><a class="btn btn-primary" data-pay="post" href="#">Choose Post: $${postPrice}</a></p></div><div class="sl-plan-card best"><span class="sl-plan-tag">Most popular</span><h3>War Room $${warPrice}</h3><ul><li><strong>Everything in Post</strong></li><li>Ready-to-post ads and flyers</li><li>Landlord email templates</li><li>Listing Coach and Lead Finder</li><li>A 30-day game plan, step by step</li><li>Live for 60 days</li></ul><p><a class="btn btn-primary" data-pay="warroom" href="#">Choose War Room: $${warPrice}</a></p></div></div><p class="fineprint">One-time payment on PayPal's own site. No subscription. We never see your card or bank details.</p><p class="fineprint"><a data-later href="#">I'll decide later</a>. We emailed you a link to come back and choose.</p></div>`;
+    modal.querySelector('[data-pay="post"]').href = planPayUrl("post", id, token, postPrice);
+    modal.querySelector('[data-pay="warroom"]').href = planPayUrl("warroom", id, token, warPrice);
+    modal.querySelector("[data-later]").href = "sublease-upgrade.html#" + id + "." + token;
+    modal.querySelectorAll("[data-pay]").forEach((a) => a.addEventListener("click", () => { try { fetch("/api/sublease/event", { method: "POST", keepalive: true, headers: { "content-type": "application/json" }, body: JSON.stringify({ name: "pay_click" }) }).catch(() => {}); } catch {} }));
+    document.body.appendChild(modal);
+    document.body.classList.add("sl-modal-open");
+    modal.querySelector("[data-pay=warroom]").focus();
+  }
   function showSuccess(id, link, live, emailed, email, free, token) {
     const box = $("#slSuccess");
     $("[data-sl-live]").hidden = !live || !!free;
@@ -1005,17 +1033,29 @@ managePage();
   const m = /^#([a-z0-9]{8,24})\.([A-Za-z0-9_-]{16,64})$/.exec(location.hash);
   if (!m) return;
   const [, id, token] = m;
-  const u = new URL("https://www.paypal.com/cgi-bin/webscr");
-  u.searchParams.set("cmd", "_xclick");
-  u.searchParams.set("business", root.dataset.business);
-  u.searchParams.set("item_name", "AstroPro Sublease War Room: Facebook page post, group shares, 60-day listing");
-  u.searchParams.set("item_number", id);
-  u.searchParams.set("amount", Number(root.dataset.price).toFixed(2));
-  u.searchParams.set("currency_code", "USD");
-  u.searchParams.set("no_shipping", "1");
-  u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + token);
-  u.searchParams.set("cancel_return", location.origin + "/sublease-upgrade.html#" + id + "." + token);
-  document.querySelectorAll("[data-upgrade-pay]").forEach((a) => (a.href = u.href));
+  // Two plans. A Post listing upgrading to the War Room (?from=post) pays only the difference.
+  const fromPost = /[?&]from=post/.test(location.search);
+  const price = { post: Number(root.dataset.postPrice || 15), warroom: fromPost ? Number(root.dataset.upgradePrice || 24.99) : Number(root.dataset.price) };
+  const payUrl = (plan) => {
+    const u = new URL("https://www.paypal.com/cgi-bin/webscr");
+    u.searchParams.set("cmd", "_xclick");
+    u.searchParams.set("business", root.dataset.business);
+    u.searchParams.set("item_name", plan === "post" ? "AstroPro Student Resource Center: Post plan (live listing, Facebook page and group posts)" : fromPost ? "AstroPro Sublease War Room: upgrade from the Post plan" : "AstroPro Sublease War Room: Post plan plus the full War Room");
+    u.searchParams.set("item_number", id);
+    u.searchParams.set("amount", price[plan].toFixed(2));
+    u.searchParams.set("currency_code", "USD");
+    u.searchParams.set("no_shipping", "1");
+    u.searchParams.set("return", location.origin + "/sublease-manage.html?paid=1#" + id + "." + token);
+    u.searchParams.set("cancel_return", location.origin + "/sublease-upgrade.html" + (fromPost ? "?from=post" : "") + "#" + id + "." + token);
+    return u.href;
+  };
+  document.querySelectorAll("[data-plan-pay]").forEach((a) => (a.href = payUrl(a.dataset.planPay)));
+  document.querySelectorAll("[data-plan-price]").forEach((el) => (el.textContent = "$" + price.warroom.toFixed(2)));
+  if (fromPost) {
+    document.querySelector('[data-plan-card="post"]')?.setAttribute("hidden", "");
+    const h = document.querySelector("#upgrade-buy h2");
+    if (h) h.textContent = "Upgrade to the full War Room";
+  }
   document.querySelectorAll("[data-upgrade-dash]").forEach((a) => (a.href = "sublease-manage.html#" + id + "." + token));
   const st = document.querySelector("[data-upgrade-status]");
   if (st) st.hidden = false;

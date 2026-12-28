@@ -13,9 +13,13 @@ const LIVE_DAYS = 60;
 const FREE_DAYS = 30; // free listings: public on the site, no War Room, no Facebook page post
 const EVENTS = ["view","calc_used","preview_open","cta_click","pay_click","form_open","form_submit"];
 export const PAYPAL_DEFAULT_BUSINESS = "michael.squinn8989@gmail.com";
-export const PAYPAL_DEFAULT_PRICE = 39;
+export const POST_PRICE = 15; // Post plan: live on the site plus our Facebook page and group posts
+export const WAR_ROOM_PRICE = 39.99; // everything in Post plus the full War Room
+export const UPGRADE_PRICE = 24.99; // Post -> War Room, the difference
+export const PAYPAL_DEFAULT_PRICE = POST_PRICE; // the lowest plan: anything below this is rejected
 // Decide whether a verified PayPal IPN pays for a listing. Pure so it can be tested.
-export function ipnDecision(p, { business, price }) {
+// plan is decided by the amount paid: 39 or more is the War Room (39 so older $39 payments still count), 15 or more is Post.
+export function ipnDecision(p, { business, price, warPrice = 39 }) {
   const get = (k) => (p.get(k) || "").trim();
   if (get("payment_status") !== "Completed") return { ok: false, why: "not completed" };
   if (get("receiver_email").toLowerCase() !== business.toLowerCase() && get("business").toLowerCase() !== business.toLowerCase())
@@ -26,7 +30,8 @@ export function ipnDecision(p, { business, price }) {
   if (!ID.test(id)) return { ok: false, why: "no listing" };
   const txn = get("txn_id");
   if (!txn || txn.length > 40) return { ok: false, why: "no txn" };
-  return { ok: true, id, txn };
+  const gross = Number(get("mc_gross"));
+  return { ok: true, id, txn, gross, plan: gross >= warPrice ? "warroom" : "post" };
 }
 export const PERMISSION = ["approved", "pending", "not-asked", "not-allowed"];
 const SCAM =
@@ -197,50 +202,72 @@ const photoCounts = async (env, ids) => {
 };
 
 // Records a payment PayPal has confirmed. Safe to call more than once for the same payment.
+// d.plan is "post" ($15) or "warroom" ($39.99). A Post listing can later be upgraded to the War Room for the difference.
+const PLAN_NAME = { post: "Post plan", warroom: "War Room plan" };
+const money2 = (n) => "$" + Number(n || 0).toFixed(2);
 const recordPayment = async (env, h, d, now, mark) => {
   let emailed = false;
   const expires = new Date(Date.now() + LIVE_DAYS * 86400000).toISOString();
-  const r = await env.DB.prepare(
-    "UPDATE sublease_listings SET tier='paid', status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE id=? AND txn_id IS NULL",
-  )
-    .bind(now, expires, d.txn, now, d.id)
-    .run()
-    .catch(() => null);
+  const tier = d.plan === "post" ? "post" : "paid";
+  const SET = "UPDATE sublease_listings SET tier=?, status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE ";
+  const r = await env.DB.prepare(SET + "id=? AND txn_id IS NULL").bind(tier, now, expires, d.txn, now, d.id).run().catch(() => null);
   let hit = r?.meta?.changes === 1 ? d.id : null;
   if (!hit) {
-    const r2 = await env.DB.prepare(
-      "UPDATE sublease_listings SET tier='paid', status=CASE WHEN status='filled' THEN status ELSE 'live' END, paid_at=?, expires_at=?, txn_id=?, updated_at=? WHERE pay_code=? AND txn_id IS NULL",
-    )
-      .bind(now, expires, d.txn, now, d.id)
-      .run()
-      .catch(() => null);
+    const r2 = await env.DB.prepare(SET + "pay_code=? AND txn_id IS NULL").bind(tier, now, expires, d.txn, now, d.id).run().catch(() => null);
     if (r2?.meta?.changes === 1) hit = d.id;
   }
+  const who = async () => (await env.DB.prepare("SELECT id, owner_email, market_name, json_extract(data_json,'$.ownerName') name FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null)) || {};
   if (hit) {
-    await mark("ipn_listing_live");
+    await mark(d.plan === "post" ? "ipn_post_live" : "ipn_listing_live");
     await shareAlert(env, h, hit);
-    const own = await env.DB.prepare("SELECT owner_email FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
-    if (own?.owner_email)
-      emailed = await sendStudent(h, own.owner_email, "Payment received: your Sublease War Room is unlocked", ["Your payment is confirmed, your listing is live for " + LIVE_DAYS + " days and your War Room is open.", "Use the private link we emailed when you saved your listing, or tap below and enter this email address to get a new one."], "Open my War Room", SITE(env) + "/sublease-manage.html");
-    await h.notify?.("Sublease War Room payment received (" + d.id + ")", "PayPal payment " + d.txn + " confirmed for listing " + d.id + ". It is live for " + LIVE_DAYS + " days.");
-  } else {
-    const exists = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
-    if (!exists) {
-      const c = await env.DB.prepare("INSERT OR IGNORE INTO sublease_credits (code,txn_id,paid_at) VALUES (?,?,?)")
-        .bind(d.id, d.txn, now)
-        .run()
-        .catch(() => null);
-      if (c?.meta?.changes === 1) await mark("ipn_credited");
-      if (c?.meta?.changes === 1) {
-        const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(d.id).first().catch(() => null);
-        const link = SITE(env) + "/sublease-war-room.html?code=" + d.id + "#start";
-        const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your $39 onboarding payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
-        emailed = sent;
-        await h.notify?.(
-          "Sublease War Room payment received" + (it?.email ? " from " + it.email : ""),
-          "PayPal payment " + d.txn + " confirmed (pay code " + d.id + ")." + (it?.email ? "\nStudent: " + it.email + (sent ? " (we emailed them the form link)" : " (we could NOT email them, send them this link: " + link + ")") : "\nWe have no email for this payer. Form link: " + link) + "\n\nThey can now fill out the onboarding form.",
-        );
-      }
+    const own = await who();
+    const city = own.market_name || "your city";
+    if (own.owner_email)
+      emailed = await sendStudent(
+        h,
+        own.owner_email,
+        d.plan === "post" ? "Payment received: your listing is live (Post plan)" : "Payment received: your Sublease War Room is unlocked",
+        d.plan === "post"
+          ? ["Thank you! Your payment is confirmed and you're on the Post plan.", "Your listing is live on the AstroPro Student Resource Center for " + LIVE_DAYS + " days. We're also posting it on our main Facebook page and sharing it into the student groups we have access to in " + city + ". You get an email each time a student messages you.", "Open your dashboard to see your listing and your messages. Want the full War Room too? You can upgrade from your dashboard any time."]
+          : ["Thank you! Your payment is confirmed and you're on the War Room plan.", "Your listing is live on the AstroPro Student Resource Center for " + LIVE_DAYS + " days. We're posting it on our main Facebook page and sharing it into the student groups we have access to in " + city + ", and your full War Room is open: ads, flyers, landlord emails, Listing Coach, Lead Finder and your 30-day game plan.", "Use the private link we emailed when you saved your listing, or tap below and enter this email address to get a new one."],
+        d.plan === "post" ? "Open my dashboard" : "Open my War Room",
+        SITE(env) + "/sublease-manage.html",
+      );
+    await h.notify?.(
+      "PAID " + PLAN_NAME[d.plan].toUpperCase() + " " + money2(d.gross) + ": " + city + " (" + d.id + ")",
+      "Plan: " + PLAN_NAME[d.plan] + "\nPaid: " + money2(d.gross) + " (PayPal " + d.txn + ")\nListing: " + d.id + "\nStudent: " + (own.name || "") + " <" + (own.owner_email || "no email") + ">\nMarket: " + (own.market_name || "") + "\nLive for " + LIVE_DAYS + " days. " + (d.plan === "post" ? "Post it on the Facebook page and in the city's groups (see the share alert)." : "Post it on the Facebook page and in the city's groups (see the share alert); their War Room is open.") + "\nReceipt email to student: " + (emailed ? "sent" : "NOT sent"),
+    );
+    return emailed;
+  }
+  // Already has a payment on file: a bigger payment from a Post listing is the upgrade to the War Room.
+  if (d.gross >= UPGRADE_PRICE - 0.001) {
+    const up = await env.DB.prepare("UPDATE sublease_listings SET tier='paid', updated_at=? WHERE id=? AND tier='post'").bind(now, d.id).run().catch(() => null);
+    if (up?.meta?.changes === 1) {
+      await mark("ipn_upgrade");
+      const own = await who();
+      if (own.owner_email)
+        emailed = await sendStudent(h, own.owner_email, "Payment received: your War Room is unlocked", ["Thank you! Your upgrade is confirmed and your listing is now on the War Room plan.", "Your full War Room is open: ads, flyers, landlord emails, Listing Coach, Lead Finder and your 30-day game plan."], "Open my War Room", SITE(env) + "/sublease-manage.html");
+      await h.notify?.("PAID UPGRADE TO WAR ROOM " + money2(d.gross) + ": " + (own.market_name || "") + " (" + d.id + ")", "Plan: upgrade from Post to War Room\nPaid: " + money2(d.gross) + " (PayPal " + d.txn + ")\nListing: " + d.id + "\nStudent: " + (own.name || "") + " <" + (own.owner_email || "no email") + ">\nReceipt email to student: " + (emailed ? "sent" : "NOT sent"));
+      return emailed;
+    }
+  }
+  const exists = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE id=? OR pay_code=?").bind(d.id, d.id).first().catch(() => null);
+  if (!exists) {
+    if (d.plan === "post") {
+      await h.notify?.("Payment with no listing attached (" + money2(d.gross) + ")", "PayPal payment " + d.txn + " for " + money2(d.gross) + " came in with item number " + d.id + ", but there is no listing with that number. Check PayPal and reach out to the payer.");
+      return false;
+    }
+    const c = await env.DB.prepare("INSERT OR IGNORE INTO sublease_credits (code,txn_id,paid_at) VALUES (?,?,?)").bind(d.id, d.txn, now).run().catch(() => null);
+    if (c?.meta?.changes === 1) await mark("ipn_credited");
+    if (c?.meta?.changes === 1) {
+      const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(d.id).first().catch(() => null);
+      const link = SITE(env) + "/sublease-war-room.html?code=" + d.id + "#start";
+      const sent = it?.email ? await sendStudent(h, it.email, "Payment received: finish your Sublease War Room listing", ["Thank you! Your War Room payment went through.", "Next step: fill out your listing (about 5 minutes). We'll build your ready-to-post ads and your private dashboard right after."], "Fill out my listing", link) : false;
+      emailed = sent;
+      await h.notify?.(
+        "Sublease War Room payment received" + (it?.email ? " from " + it.email : ""),
+        "PayPal payment " + d.txn + " confirmed (pay code " + d.id + ")." + (it?.email ? "\nStudent: " + it.email + (sent ? " (we emailed them the form link)" : " (we could NOT email them, send them this link: " + link + ")") : "\nWe have no email for this payer. Form link: " + link) + "\n\nThey can now fill out the onboarding form.",
+      );
     }
   }
   return emailed;
@@ -279,7 +306,7 @@ export async function handleSublease(request, env, path, h) {
     }
     const d = ipnDecision(new URLSearchParams(raw), {
       business: env.PAYPAL_BUSINESS_EMAIL || PAYPAL_DEFAULT_BUSINESS,
-      price: Number(env.SUBLEASE_PRICE || PAYPAL_DEFAULT_PRICE),
+      price: PAYPAL_DEFAULT_PRICE,
     });
     if (!d.ok) {
       await mark("ipn_rejected");
@@ -314,7 +341,7 @@ export async function handleSublease(request, env, path, h) {
     const p = new URLSearchParams(lines.slice(1).join("&"));
     const d = ipnDecision(p, {
       business: env.PAYPAL_BUSINESS_EMAIL || PAYPAL_DEFAULT_BUSINESS,
-      price: Number(env.SUBLEASE_PRICE || PAYPAL_DEFAULT_PRICE),
+      price: PAYPAL_DEFAULT_PRICE,
     });
     if (!d.ok || d.txn !== tx) {
       await mark("pdt_rejected");
@@ -348,9 +375,13 @@ export async function handleSublease(request, env, path, h) {
     const before = await listing();
     if (before?.txn_id) return page(["Already recorded", '"' + before.title + '" already has a payment on it. Nothing to do.']);
     const it = await env.DB.prepare("SELECT email FROM sublease_intents WHERE code=?").bind(code).first();
-    if (request.method === "GET")
-      return page(["Did you get this payment?", "Check PayPal for a $39 payment with item number " + code + (before && before.id !== code ? " or " + before.id : "") + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap the button if you see it."], 200, '<form method="post"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">Yes, I was paid</button></form>');
-    const sent = await recordPayment(env, h, { id: code, txn: "MANUAL-" + code }, now, async () => {});
+    if (request.method === "GET") {
+      const base = "/api/sublease/owner-unlock?code=" + code + "&t=" + t;
+      const btn = (plan, label) => '<form method="post" action="' + base + "&plan=" + plan + '" style="margin:10px 0"><button style="background:#E77B25;color:#fff;border:0;padding:14px 24px;border-radius:8px;font-weight:700;font-size:16px">' + label + "</button></form>";
+      return page(["Did you get this payment?", "Check PayPal for a payment with item number " + code + (before && before.id !== code ? " or " + before.id : "") + (it?.email ? " (student: " + it.email + ")" : "") + ". Only tap a button if you see it, and pick the amount you see."], 200, btn("post", "Yes, I was paid $15 (Post plan)") + btn("warroom", "Yes, I was paid $39.99 (War Room)"));
+    }
+    const mPlan = new URL(request.url).searchParams.get("plan") === "post" ? "post" : "warroom";
+    const sent = await recordPayment(env, h, { id: code, txn: "MANUAL-" + code, plan: mPlan, gross: mPlan === "post" ? POST_PRICE : WAR_ROOM_PRICE }, now, async () => {});
     if (before) return page(["Listing is live", '"' + before.title + '" is now live for ' + LIVE_DAYS + " days." + (sent ? " We emailed the student." : " We could not email the student, so please let them know.")]);
     const link = SITE(env) + "/sublease-war-room.html?code=" + code + "#start";
     return page(["Unlocked", it?.email ? (sent ? "Their form is unlocked and we emailed " + it.email + " the link." : "Their form is unlocked. Send them this link if they do not have it: " + link) : "Their form is unlocked. We have no email for them. Link: " + link]);
@@ -370,7 +401,7 @@ export async function handleSublease(request, env, path, h) {
     if (!existing)
       await h.notify?.(
         "Sublease War Room: " + email + " is heading to PayPal",
-        "A student entered " + email + " and clicked Pay.\nPay code: " + code + "\n\nYou will get a payment email if PayPal confirms it. If you see a $39 payment in PayPal with item number " + code + " and no payment email follows, tap this to unlock their form and email them the link:\n" + (await unlockUrl(env, code)),
+        "A student entered " + email + " and clicked Pay.\nPay code: " + code + "\n\nYou will get a payment email if PayPal confirms it. If you see a payment in PayPal with item number " + code + " and no payment email follows, tap this to unlock their form and email them the link:\n" + (await unlockUrl(env, code)),
       );
     return json({ ok: true });
   }
@@ -665,17 +696,17 @@ ${perks.length > 1 ? '<div class="perks">' + perks.slice(1).map((x) => "<b>+ " +
     ]);
     await h.notify?.(
       (data.market.startsWith("c-") ? "NEW MARKET: " : "") + (isFree ? "New FREE listing — " : "New Sublease War Room listing — ") + data.marketName + " (" + id + ")",
-      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (isFree ? "\n\nFREE listing. It is live on the site for " + FREE_DAYS + " days. No Facebook page post and no War Room unless they upgrade.\n" + SITE(env) + "/sublease-listing.html?id=" + id : paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for payment. When you see a $39 payment in PayPal with item number " + (payCode ? payCode + " or " + id : id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
+      "A student created a listing.\nReference: " + id + "\nMarket: " + data.marketName + "\nTitle: " + data.title + "\nRent: $" + data.rent + "/mo\nOwner: " + data.ownerName + " <" + data.ownerEmail + ">" + (isFree ? "\n\nFREE listing. It is live on the site for " + FREE_DAYS + " days. No Facebook page post and no War Room unless they upgrade.\n" + SITE(env) + "/sublease-listing.html?id=" + id : paidCredit ? "\n\nPaid in advance. It is live for " + LIVE_DAYS + " days." : "\n\nIt is waiting for the student to choose a plan and pay ($15 Post or $39.99 War Room). When you see that payment in PayPal with item number " + (payCode ? payCode + " or " + id : id) + ", tap this link, then the button, to put it live:\n" + (await unlockUrl(env, payCode || id))),
     );
     if (paidCredit) await shareAlert(env, h, id);
     const manageUrl = SITE(env) + "/sublease-manage.html#" + id + "." + token;
     const emailed = await sendStudent(
       h,
       data.ownerEmail,
-      isFree ? "Your free listing is live" : paidCredit ? "Your Sublease War Room is live" : "Your Sublease War Room listing is saved",
-      isFree ? ["Your free listing is live on the AstroPro Student Resource Center for " + FREE_DAYS + " days. Students can message you through the listing page, and you get an email each time.", "Want more eyes on it? Upgrade to the Sublease War Room and we post your listing from our AstroPro Facebook page into the student groups near your campus, and open your ready-to-post ads, flyers, landlord emails and 30-day game plan. You can upgrade any time from your dashboard.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."] : [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved. Your War Room unlocks and your listing goes live as soon as your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
-      isFree ? "Open my dashboard" : paidCredit ? "Open my Sublease War Room" : "Check my listing",
-      manageUrl,
+      isFree ? "Your free listing is live" : paidCredit ? "Your Sublease War Room is live" : "Your listing is saved: choose a plan to publish it",
+      isFree ? ["Your free listing is live on the AstroPro Student Resource Center for " + FREE_DAYS + " days. Students can message you through the listing page, and you get an email each time.", "Want more eyes on it? Upgrade to the Sublease War Room and we post your listing from our AstroPro Facebook page into the student groups near your campus, and open your ready-to-post ads, flyers, landlord emails and 30-day game plan. You can upgrade any time from your dashboard.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."] : [paidCredit ? "Your listing is live and your dashboard is ready. Your ready-to-post ads, platform checklist and message inbox are all inside." : "Your listing is saved but not live yet. Choose a plan to publish it: Post, where we put it live on the AstroPro Student Resource Center and post it on our main Facebook page and in the student groups we have access to in your city, or the War Room, which adds your full marketing toolkit. It goes live the moment your payment is confirmed.", "This is your private link. Keep this email, because it's how you get back in. To get back in on any device, go to " + SITE(env) + "/sublease-manage.html, enter this email and we send you a fresh link. No password needed."],
+      isFree ? "Open my dashboard" : paidCredit ? "Open my Sublease War Room" : "Choose my plan",
+      paidCredit || isFree ? manageUrl : SITE(env) + "/sublease-upgrade.html#" + id + "." + token,
     );
     return json({ ok: true, id, manageToken: token, live: !!paidCredit || isFree, free: isFree, emailed }, 201);
   }
@@ -1317,7 +1348,7 @@ export async function runSubleaseJobs(env, h) {
   // App access: anyone who paid on the website gets the LeaseEscape app included. Send the download link once per paid listing.
   try {
     const { results: arows } = await env.DB.prepare(
-      "SELECT l.id, l.owner_email, l.data_json FROM sublease_listings l WHERE l.status='live' AND l.paid_at IS NOT NULL AND l.paid_at > ? AND l.owner_email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sublease_events e WHERE e.day='appinvite' AND e.name=l.id) LIMIT 5"
+      "SELECT l.id, l.owner_email, l.data_json FROM sublease_listings l WHERE l.status='live' AND l.tier!='post' AND l.paid_at IS NOT NULL AND l.paid_at > ? AND l.owner_email IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sublease_events e WHERE e.day='appinvite' AND e.name=l.id) LIMIT 5"
     ).bind(new Date(Date.now() - 14 * 86400000).toISOString()).all().catch(() => ({ results: [] }));
     for (const r of arows) {
       let d0 = {};
@@ -1336,7 +1367,7 @@ export async function runSubleaseJobs(env, h) {
   const nowD = new Date(), todayD = nowD.toISOString().slice(0, 10);
   if (nowD.getUTCHours() >= 15 && nowD.getUTCHours() < 21) try {
     const { results: nrows } = await env.DB.prepare(
-      "SELECT l.id, l.owner_email, l.paid_at, l.data_json, p.done FROM sublease_listings l LEFT JOIN sublease_progress p ON p.listing_id=l.id LEFT JOIN sublease_nudge n ON n.listing_id=l.id WHERE l.status='live' AND l.paid_at IS NOT NULL AND l.paid_at < ? AND (n.last_day IS NULL OR n.last_day < ?) AND COALESCE(n.off,0)=0 LIMIT 10",
+      "SELECT l.id, l.owner_email, l.paid_at, l.data_json, p.done FROM sublease_listings l LEFT JOIN sublease_progress p ON p.listing_id=l.id LEFT JOIN sublease_nudge n ON n.listing_id=l.id WHERE l.status='live' AND l.tier!='post' AND l.paid_at IS NOT NULL AND l.paid_at < ? AND (n.last_day IS NULL OR n.last_day < ?) AND COALESCE(n.off,0)=0 LIMIT 10",
     ).bind(new Date(Date.now() - 20 * 3600000).toISOString(), todayD).all().catch(() => ({ results: [] }));
     for (const r of nrows) {
       const day = Math.floor((Date.now() - new Date(r.paid_at).getTime()) / 86400000) + 1;

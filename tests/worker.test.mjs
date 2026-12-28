@@ -1455,4 +1455,52 @@ test("outside posts: only allowed links, contact details stripped, students wait
   assert.equal((await add({ ...post, url: "https://apartments.example.com/relet", photo: jpg })).status, 200);
   const two = (await (await mf.dispatchFetch(origin + "/api/sublease/outside?market=housing-kent")).json()).items.find((i) => i.photo);
   assert.equal((await mf.dispatchFetch(origin + "/api/sublease/outside/photo/" + two.id)).headers.get("content-type"), "image/jpeg");
+
+test("sublease two plans: $15 Post and $39.99 War Room set the plan, email the student, alert the owner, and Post can upgrade", async () => {
+  const mail = [], notes = [];
+  let answer = "";
+  const h = {
+    json: (data, status = 200) => Response.json(data, { status }),
+    readJson: (r) => r.json(),
+    isSameOrigin: () => true,
+    quota: async () => true,
+    notify: async (subject, body) => notes.push(subject + " | " + body),
+    mail: async (m) => (mail.push(m), true),
+    fetch: async () => new Response(answer),
+  };
+  const env = { DB: db, PAYPAL_PDT_TOKEN: "t" };
+  const reply = (id, tx, gross) => "SUCCESS\n" + Object.entries({ payment_status: "Completed", receiver_email: "michael.squinn8989%40gmail.com", mc_currency: "USD", mc_gross: gross, item_number: id, txn_id: tx }).map(([k, v]) => k + "=" + v).join("\n");
+  const pay = async (id, tx, gross) => { answer = reply(id, tx, gross); return (await handleSublease(new Request(origin + "/api/sublease/paypal-return", { method: "POST", body: JSON.stringify({ tx }) }), env, "/api/sublease/paypal-return", h)).json(); };
+  const make = async (email, ip) => {
+    const r = await mf.dispatchFetch(origin + "/api/sublease/listings", { method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": ip }, body: JSON.stringify({
+      market: "housing-austin-tx", marketName: "Austin, TX", area: "West Campus", title: "Plan test", description: "A place for the plan test to use.", ownerName: "Sam", ownerEmail: email, permission: "approved", type: "relet", furnished: "no", utilities: "no",
+      startDate: "2027-05-15", endDate: "2027-08-15", rent: 700, bedrooms: 1, bathrooms: 1, photos: ["data:image/jpeg;base64," + "A".repeat(200)], consent: true }) });
+    return (await r.json()).id;
+  };
+  const row = (id) => db.prepare("SELECT status, tier, txn_id FROM sublease_listings WHERE id=?").bind(id).first();
+
+  const a = await make("post@example.com", "192.0.2.181");
+  assert.deepEqual(await row(a), { status: "pending_payment", tier: "paid", txn_id: null });
+  assert.deepEqual(await pay(a, "POSTTXN000001", "15.00"), { ok: true });
+  assert.deepEqual(await row(a), { status: "live", tier: "post", txn_id: "POSTTXN000001" });
+  assert.ok(mail.some((m) => m.to === "post@example.com" && /Post plan/.test(m.subject)));
+  assert.ok(notes.some((n) => /PAID POST PLAN \$15\.00/.test(n)));
+  assert.ok(!mail.some((m) => /\$\d/.test(m.text)), "the student's receipt does not quote prices");
+  const sentBefore = mail.length;
+  await pay(a, "POSTTXN000001", "15.00");
+  assert.equal(mail.length, sentBefore, "a repeat notice does not email twice");
+
+  // Post -> War Room for the difference
+  assert.deepEqual(await pay(a, "UPTXN00000001", "24.99"), { ok: true });
+  assert.equal((await row(a)).tier, "paid");
+  assert.ok(notes.some((n) => /PAID UPGRADE TO WAR ROOM \$24\.99/.test(n)));
+  assert.ok(mail.some((m) => /War Room is unlocked/.test(m.subject)));
+
+  const b = await make("war@example.com", "192.0.2.182");
+  assert.deepEqual(await pay(b, "WARTXN0000001", "39.99"), { ok: true });
+  assert.deepEqual(await row(b), { status: "live", tier: "paid", txn_id: "WARTXN0000001" });
+  assert.ok(notes.some((n) => /PAID WAR ROOM PLAN \$39\.99/.test(n)));
+  assert.ok(mail.some((m) => m.to === "war@example.com" && /War Room plan/.test(m.text)));
+  // under the Post price is rejected
+  assert.equal((await pay(b, "TOOLOW0000001", "10.00")).ok, false);
 });

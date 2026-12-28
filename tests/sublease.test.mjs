@@ -32,10 +32,14 @@ test("flags scam-like lead messages", () => {
 });
 
 test("PayPal IPN decision checks status, receiver, currency, amount and listing", () => {
-  const opts = { business: "pay@example.com", price: 39 };
+  const opts = { business: "pay@example.com", price: 15 };
   const ok = new URLSearchParams("payment_status=Completed&receiver_email=PAY@example.com&mc_currency=USD&mc_gross=39.00&item_number=abcdefghij12&txn_id=T123");
-  assert.deepEqual(ipnDecision(ok, opts), { ok: true, id: "abcdefghij12", txn: "T123" });
-  for (const [k, v] of [["payment_status", "Pending"], ["receiver_email", "x@evil.com"], ["mc_currency", "EUR"], ["mc_gross", "5.00"], ["item_number", "nope"], ["txn_id", ""]]) {
+  assert.deepEqual(ipnDecision(ok, opts), { ok: true, id: "abcdefghij12", txn: "T123", gross: 39, plan: "warroom" });
+  const post = new URLSearchParams(ok); post.set("mc_gross", "15.00");
+  assert.equal(ipnDecision(post, opts).plan, "post");
+  const full = new URLSearchParams(ok); full.set("mc_gross", "39.99");
+  assert.equal(ipnDecision(full, opts).plan, "warroom");
+  for (const [k, v] of [["payment_status", "Pending"], ["receiver_email", "x@evil.com"], ["mc_currency", "EUR"], ["mc_gross", "14.99"], ["item_number", "nope"], ["txn_id", ""]]) {
     const p = new URLSearchParams(ok); p.set(k, v);
     assert.equal(ipnDecision(p, opts).ok, false, k);
   }
