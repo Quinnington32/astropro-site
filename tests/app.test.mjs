@@ -61,3 +61,16 @@ test("LeaseEscape landlord email stays unsent until its own sender is set", asyn
   assert.equal(sent[0].replyTo, "s@school.edu");
   assert.ok(!/astropro/i.test(JSON.stringify(sent[0])));
 });
+
+test("the AI can read a screenshot of a post, and only returns listing fields", async () => {
+  const { readPost } = await import("../worker/market.mjs");
+  const real = globalThis.fetch; let sent;
+  globalThis.fetch = async (_u, o) => { sent = JSON.parse(o.body); return new Response(JSON.stringify({ content: [{ text: '{"title":"Room near campus, call 555-123-4567","rent":650,"bedrooms":1}' }] })); };
+  try {
+    const f = await readPost({ ANTHROPIC_API_KEY: "test" }, "", "data:image/jpeg;base64,AAAA");
+    assert.equal(sent.messages[0].content[0].type, "image");
+    assert.equal(f.rent, 650);
+    assert.ok(!f.title.includes("555"));
+    await assert.rejects(readPost({ ANTHROPIC_API_KEY: "test" }, "", "data:text/html;base64,AAAA"));
+  } finally { globalThis.fetch = real; }
+});

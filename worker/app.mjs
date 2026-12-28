@@ -478,7 +478,7 @@ export async function handleApp(request, env, path, h) {
     if ((path === "/api/app/outside/read" || path === "/api/app/outside") && m === "POST") {
       if (!(await h.quota(env.DB, "outside:" + user.id + ":" + day, 20, Date.now() + 86400000))) throw fail("That's enough for today. Try again tomorrow.", 429);
       const b = await body();
-      if (path.endsWith("/read")) return h.json({ fields: await readPost(env, b.text) });
+      if (path.endsWith("/read")) return h.json({ fields: await readPost(env, b.text, b.shot) });
       if (b.mine !== true) throw fail("Confirm this is your post.");
       return h.json(await addPost(env, b, { by: "student:" + user.id, how: "Their own post, confirmed in the app", status: "pending" }));
     }
