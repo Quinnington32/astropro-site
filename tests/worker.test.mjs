@@ -1455,6 +1455,7 @@ test("outside posts: only allowed links, contact details stripped, students wait
   assert.equal((await add({ ...post, url: "https://apartments.example.com/relet", photo: jpg })).status, 200);
   const two = (await (await mf.dispatchFetch(origin + "/api/sublease/outside?market=housing-kent")).json()).items.find((i) => i.photo);
   assert.equal((await mf.dispatchFetch(origin + "/api/sublease/outside/photo/" + two.id)).headers.get("content-type"), "image/jpeg");
+});
 
 test("sublease two plans: $15 Post and $39.99 War Room set the plan, email the student, alert the owner, and Post can upgrade", async () => {
   const mail = [], notes = [];
