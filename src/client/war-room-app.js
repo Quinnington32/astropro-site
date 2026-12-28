@@ -244,7 +244,7 @@ export async function mountWarRoom(h) {
       <div class="wr-panel sl-actions"><div class="wr-ph"><span class="wr-eyebrow">My listing</span><h2>Manage your listing</h2><p>${esc(l.title)} · ${money(l.rent)}/mo · ${l.status === "live" && data.expiresAt ? "live until " + new Date(data.expiresAt).toLocaleDateString("en-US", { month: "short", day: "numeric" }) : esc(l.status)}</p></div>
       <p class="wr-actions"><a class="btn btn-ghost" href="sublease-listing.html?id=${esc(l.id)}">View public page</a><button class="btn btn-ghost" data-edit type="button">Edit listing</button>${live ? '<button class="btn btn-ghost" data-status="paused" type="button">Pause listing</button>' : ""}${l.status === "paused" ? '<button class="btn btn-ghost" data-status="live" type="button">Turn back on</button>' : ""}${["live", "paused"].includes(l.status) ? '<button class="btn btn-primary" data-status="filled" type="button">Mark as filled</button>' : ""}<button class="btn btn-ghost sl-danger" data-delete type="button">Delete listing</button></p><p class="sl-msg" id="slActMsg" hidden></p></div>
       <div class="wr-panel"><h3>Share your listing</h3>${shareBar(k.url, l.title + " | " + money(l.rent) + "/mo")}<div class="sl-share"><input readonly aria-label="Your public listing link" value="${esc(k.url)}"><button class="btn btn-ghost" type="button" data-copy="url">Copy link</button></div></div>
-      <div class="wr-panel"><h3>Your account</h3><p>Signed in as <strong>${esc(data.ownerEmail || "you")}</strong></p><label class="wr-check wr-confirm"><input type="checkbox" data-nudge${data.nudge === false ? "" : " checked"}><span>Email me a short daily list of what to do next</span></label><p class="wr-actions"><button class="btn btn-ghost" type="button" data-copy-private>Copy my private link</button><button class="btn btn-ghost" type="button" data-signout>Sign out</button></p><p class="fineprint">Tip: add this page to your phone's home screen to use it like an app. In your browser menu, choose Add to Home Screen or Install.</p></div>`;
+      <div class="wr-panel"><h3>Your account</h3><p>Signed in as <strong>${esc(data.ownerEmail || "you")}</strong></p><label class="wr-check wr-confirm"><input type="checkbox" data-nudge${data.nudge === false ? "" : " checked"}><span>Email me a short daily list of what to do next</span></label><div class="sl-pw"><label for="slPw"><strong>Log in with a password</strong></label><p class="fineprint">Optional. Set one and you can log in from any device at the Log in page, or keep using an emailed code.</p><div class="sl-pw-row"><input id="slPw" type="password" autocomplete="new-password" minlength="8" maxlength="100" placeholder="At least 8 characters"><button class="btn btn-ghost" type="button" data-setpw>Save password</button></div><p class="sl-msg" id="slPwMsg" role="status" hidden></p></div><p class="wr-actions"><button class="btn btn-ghost" type="button" data-copy-private>Copy my private link</button><button class="btn btn-primary" type="button" data-signout>Sign out</button></p><p class="fineprint">Tip: add this page to your phone's home screen to use it like an app. In your browser menu, choose Add to Home Screen or Install.</p></div>`;
   };
 
   // ---------- listing coach ----------
@@ -483,7 +483,18 @@ export async function mountWarRoom(h) {
     }
     if (t.matches("[data-ll-change]")) { const f = $("#slLLForm", dash); if (f) f.hidden = false; return; }
     if (t.matches("[data-ll-stop]")) { try { await api("/manage/" + id, { method: "POST", headers, body: JSON.stringify({ action: "landlord-stop" }) }); await load(); paint(); } catch {} return; }
-    if (t.matches("[data-signout]")) { store("astropro.sublease." + id, undefined); store("astropro.sublease.last", undefined); location.replace("sublease-manage.html?signedout=1"); return; }
+    if (t.matches("[data-signout]")) {
+      try { if (String(saved).startsWith("s_")) await api("/account/logout", { method: "POST", headers }); } catch {}
+      try { Object.keys(localStorage).filter((x) => /^astropro\.sublease\.[a-z0-9]{12}$/.test(x)).forEach((x) => localStorage.removeItem(x)); } catch {}
+      store("astropro.sublease.last", undefined); location.replace("sublease-manage.html?signedout=1"); return;
+    }
+    if (t.matches("[data-setpw]")) {
+      const pw = $("#slPw", dash), msg = $("#slPwMsg", dash);
+      if (!pw || pw.value.length < 8) { say(msg, "Choose a password with at least 8 characters."); return; }
+      t.disabled = true;
+      try { await api("/account/password", { method: "POST", headers, body: JSON.stringify({ id, password: pw.value }) }); pw.value = ""; say(msg, "Password saved. You can now log in with it.", true); } catch (e) { say(msg, e.message); }
+      t.disabled = false; return;
+    }
     if (t.matches("[data-copy-private]")) { const ok = await copyText(location.origin + "/sublease-manage.html#" + id + "." + saved); t.textContent = ok ? "Link copied" : "Copy from the address bar"; return; }
     if (t.matches("[data-renew]")) { t.disabled = true; try { await api("/manage/" + id, { method: "POST", headers, body: JSON.stringify({ action: "renew" }) }); await load(); paint(); } catch (e) { t.disabled = false; say($("#slRenewMsg"), e.message); } return; }
     if (t.matches("[data-status]")) { try { await api("/manage/" + id, { method: "POST", headers, body: JSON.stringify({ status: d.status }) }); await load(); paint(); } catch (e) { say($("#slActMsg"), e.message); } return; }

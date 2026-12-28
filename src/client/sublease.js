@@ -633,19 +633,54 @@ async function managePage() {
   }
   if (!id || !saved) {
     const out = /[?&]signedout=1/.test(location.search);
-    dash.innerHTML = `<div class="sl-signin"><h2>${out ? "You're signed out." : "Sign in to your Sublease War Room"}</h2><p>Enter the email you used for your listing and we'll send you a private sign-in link. There's no password to remember.</p><form id="slSignin" novalidate><div class="field"><label for="slSigninEmail">Your email</label><input id="slSigninEmail" type="email" autocomplete="email" maxlength="254" placeholder="you@school.edu" required></div><p><button class="btn btn-primary" type="submit">Email me my link</button></p><p id="slSigninMsg" class="sl-msg" role="status" hidden></p></form><p class="fineprint">New here? <a href="sublease-war-room.html">Start your Sublease War Room</a>. Signing in with a new link signs out older ones.</p></div>`;
+    dash.innerHTML = `<div class="sl-signin"><h2>${out ? "You're signed out." : "Log in to your Sublease War Room"}</h2>
+<form id="slLogin" novalidate><div class="field"><label for="slLoginEmail">Email</label><input id="slLoginEmail" type="email" autocomplete="username" maxlength="254" required></div><div class="field" data-pw-field><label for="slLoginPw">Password</label><input id="slLoginPw" type="password" autocomplete="current-password" maxlength="100"></div><div class="field" data-code-field hidden><label for="slLoginCode">6-digit code from your email</label><input id="slLoginCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="123456"></div><div class="field" data-newpw-field hidden><label for="slLoginNewPw">Choose a password (optional)</label><input id="slLoginNewPw" type="password" autocomplete="new-password" maxlength="100" placeholder="At least 8 characters"></div><p id="slLoginMsg" class="sl-msg" role="status" hidden></p><button class="btn btn-primary" type="submit" data-login-btn>Log in</button></form>
+<p class="sl-pay-note"><button type="button" class="sl-linkbtn" data-mode-toggle>Forgot your password, or don't have one? Email me a code</button></p>
+<div class="callout sl-newhere"><h3>New here?</h3><p>Create your account by listing your place. It takes about two minutes.</p><p><a class="btn btn-ghost" href="sublease-war-room.html#start">List your place</a></p></div></div>`;
     try {
       const em = localStorage.getItem("astropro.sublease.email");
-      if (em) $("#slSigninEmail").value = em;
+      if (em) $("#slLoginEmail").value = em;
     } catch {}
-    $("#slSignin").addEventListener("submit", async (ev) => {
+    const f = $("#slLogin"), msg = $("#slLoginMsg"), btn = $("[data-login-btn]", f), toggle = $("[data-mode-toggle]", dash);
+    let mode = "password"; // password -> code (ask) -> code (enter)
+    let codeSent = false;
+    const show = (sel, on) => { const el = $(sel, f); if (el) el.hidden = !on; };
+    const setMode = (m) => {
+      mode = m;
+      show("[data-pw-field]", m === "password");
+      show("[data-code-field]", m === "code" && codeSent);
+      show("[data-newpw-field]", m === "code" && codeSent);
+      btn.textContent = m === "password" ? "Log in" : codeSent ? "Log in with code" : "Email me a code";
+      toggle.textContent = m === "password" ? "Forgot your password, or don't have one? Email me a code" : "Use my password instead";
+      say(msg, "");
+    };
+    toggle.addEventListener("click", () => { codeSent = false; setMode(mode === "password" ? "code" : "password"); });
+    const finish = (out2) => {
+      const list = out2.listings || [];
+      if (!list.length) return say(msg, "We couldn't find a listing for that email. Use the email you listed with, or list your place to create an account.");
+      try {
+        localStorage.setItem("astropro.sublease.email", $("#slLoginEmail").value.trim().toLowerCase());
+        list.forEach((x) => localStorage.setItem("astropro.sublease." + x.id, out2.token));
+        localStorage.setItem("astropro.sublease.last", list[0].id);
+      } catch {}
+      if (list.length === 1) return location.replace("sublease-manage.html#" + list[0].id + "." + out2.token);
+      dash.innerHTML = `<div class="sl-signin"><h2>Pick a listing</h2><ul class="link-grid">${list.map((x) => `<li><a href="sublease-manage.html#${x.id}.${out2.token}">${esc(x.title || "Your listing")}</a></li>`).join("")}</ul></div>`;
+    };
+    f.addEventListener("submit", async (ev) => {
       ev.preventDefault();
-      const msg = $("#slSigninMsg"),
-        btn = $("button", ev.currentTarget);
+      const email = $("#slLoginEmail").value.trim();
       btn.disabled = true;
       try {
-        await api("/signin", { method: "POST", body: JSON.stringify({ email: $("#slSigninEmail").value }) });
-        say(msg, "If that email has a Sublease War Room, a sign-in link is on its way. Check your inbox and spam folder. If nothing arrives in a few minutes, email support@astroprostudentresourcecenter.com and we'll get you in.", true);
+        if (mode === "password") {
+          finish(await api("/account/login", { method: "POST", body: JSON.stringify({ email, password: $("#slLoginPw").value }) }));
+        } else if (!codeSent) {
+          await api("/account/code", { method: "POST", body: JSON.stringify({ email }) });
+          codeSent = true;
+          setMode("code");
+          say(msg, "If that email has a War Room, a 6-digit code is on its way. Check your inbox and spam folder, then enter it above.", true);
+        } else {
+          finish(await api("/account/verify", { method: "POST", body: JSON.stringify({ email, code: $("#slLoginCode").value, newPassword: $("#slLoginNewPw").value }) }));
+        }
       } catch (e) {
         say(msg, e.message);
       }

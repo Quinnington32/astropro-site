@@ -189,8 +189,31 @@ async function ownerRow(request, env, h, id) {
     .bind(id)
     .first();
   if (!row) return null;
+  // A sign-in session ("s_..." token) opens every listing that belongs to the signed-in email.
+  if (token.startsWith("s_")) {
+    const sess = await env.DB.prepare("SELECT email FROM sublease_sessions WHERE token_hash=? AND expires_at > ?").bind(await h.digest(token), new Date().toISOString()).first().catch(() => null);
+    return sess && sess.email === String(row.owner_email || "").toLowerCase() ? row : null;
+  }
   return (await h.digest(token)) === row.token_hash ? row : null;
 }
+
+// ---- Optional passwords: salted PBKDF2, a lockout after repeated misses, and 6-digit email codes as the way back in. ----
+const PW_ITER = 100000;
+const hex = (buf) => Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+const pwHash = async (password, saltHex, iterations = PW_ITER) => {
+  const salt = Uint8Array.from(saltHex.match(/../g).map((x) => parseInt(x, 16)));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+  return hex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt, iterations }, key, 256));
+};
+const SESSION_DAYS = 30;
+const newSession = async (env, h, email, now) => {
+  const token = "s_" + rand(24);
+  await env.DB.prepare("INSERT INTO sublease_sessions (token_hash,email,created_at,expires_at) VALUES (?,?,?,?)").bind(await h.digest(token), email, now, new Date(Date.now() + SESSION_DAYS * 86400000).toISOString()).run();
+  await env.DB.prepare("DELETE FROM sublease_sessions WHERE expires_at < ?").bind(now).run().catch(() => null);
+  const { results } = await env.DB.prepare("SELECT id, status, json_extract(data_json,'$.title') title FROM sublease_listings WHERE owner_email=? AND status!='deleted' ORDER BY created_at DESC LIMIT 20").bind(email).all();
+  return { ok: true, token, listings: results.map((r) => ({ id: r.id, title: r.title, status: r.status })) };
+};
+const PW_OK = (pw) => typeof pw === "string" && pw.length >= 8 && pw.length <= 100;
 const photoCounts = async (env, ids) => {
   if (!ids.length) return {};
   const { results } = await env.DB.prepare(
@@ -407,6 +430,96 @@ export async function handleSublease(request, env, path, h) {
   }
 
   // Sign in by email: we send a fresh private link for each listing (or the form link if they paid but never filled it).
+  // ---- Account: log in with a password, or with a 6-digit code emailed to you. ----
+  if (path === "/api/sublease/account/login" && request.method === "POST") {
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    const raw = await h.readJson(request).catch(() => ({}));
+    const email = clean(raw.email, 254).toLowerCase();
+    const password = typeof raw.password === "string" ? raw.password : "";
+    const bad = () => json({ error: "That email and password don't match. You can log in with an emailed code instead." }, 401);
+    if (!EMAIL_RE.test(email) || !password) return bad();
+    if (!(await h.quota(env.DB, "sublease-login:" + ip + ":" + day, 30, Date.now() + 86400000))) return json({ error: "Too many attempts. Try again tomorrow." }, 429);
+    const acct = await env.DB.prepare("SELECT * FROM sublease_accounts WHERE email=?").bind(email).first().catch(() => null);
+    if (acct?.locked_until && acct.locked_until > now) return json({ error: "Too many wrong passwords. Wait 15 minutes, or log in with an emailed code." }, 429);
+    const ok = acct && (await pwHash(password, acct.pw_salt, acct.iterations)) === acct.pw_hash;
+    if (!ok) {
+      if (acct) {
+        const failed = acct.failed + 1;
+        await env.DB.prepare("UPDATE sublease_accounts SET failed=?, locked_until=? WHERE email=?").bind(failed >= 5 ? 0 : failed, failed >= 5 ? new Date(Date.now() + 15 * 60000).toISOString() : null, email).run().catch(() => null);
+      }
+      return bad();
+    }
+    await env.DB.prepare("UPDATE sublease_accounts SET failed=0, locked_until=NULL WHERE email=?").bind(email).run().catch(() => null);
+    await bump(env, "login_password");
+    return json(await newSession(env, h, email, now));
+  }
+  if (path === "/api/sublease/account/code" && request.method === "POST") {
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    const raw = await h.readJson(request).catch(() => ({}));
+    const email = clean(raw.email, 254).toLowerCase();
+    if (!EMAIL_RE.test(email)) return json({ error: "Enter the email you used for your listing." }, 400);
+    if (!(await h.quota(env.DB, "sublease-code:" + ip + ":" + day, 10, Date.now() + 86400000)) || !(await h.quota(env.DB, "sublease-code-e:" + email + ":" + day, 5, Date.now() + 86400000)))
+      return json({ error: "Too many code requests. Try again tomorrow." }, 429);
+    const has = await env.DB.prepare("SELECT 1 x FROM sublease_listings WHERE owner_email=? LIMIT 1").bind(email).first().catch(() => null);
+    if (has) {
+      const code = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, "0");
+      await env.DB.prepare("INSERT INTO sublease_login_codes (email,code_hash,expires_at,tries) VALUES (?,?,?,0) ON CONFLICT(email) DO UPDATE SET code_hash=excluded.code_hash, expires_at=excluded.expires_at, tries=0")
+        .bind(email, await h.digest(email + ":" + code), new Date(Date.now() + 15 * 60000).toISOString()).run();
+      await sendStudent(h, email, "Your War Room sign-in code: " + code, ["Your sign-in code is " + code + ". It works for 15 minutes.", "If you didn't ask for this, you can ignore this email."], "Go to sign in", SITE(env) + "/sublease-manage.html");
+    }
+    return json({ ok: true }); // same answer whether or not the email has a listing
+  }
+  if (path === "/api/sublease/account/verify" && request.method === "POST") {
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    const raw = await h.readJson(request).catch(() => ({}));
+    const email = clean(raw.email, 254).toLowerCase(),
+      code = clean(raw.code, 10).replace(/\s/g, "");
+    const bad = () => json({ error: "That code didn't work. Check it, or ask for a new one." }, 400);
+    if (!EMAIL_RE.test(email) || !/^\d{6}$/.test(code)) return bad();
+    const row = await env.DB.prepare("SELECT * FROM sublease_login_codes WHERE email=?").bind(email).first().catch(() => null);
+    if (!row || row.expires_at < now || row.tries >= 5) return bad();
+    if ((await h.digest(email + ":" + code)) !== row.code_hash) {
+      await env.DB.prepare("UPDATE sublease_login_codes SET tries=tries+1 WHERE email=?").bind(email).run().catch(() => null);
+      return bad();
+    }
+    await env.DB.prepare("DELETE FROM sublease_login_codes WHERE email=?").bind(email).run().catch(() => null);
+    if (raw.newPassword !== undefined && raw.newPassword !== "") {
+      if (!PW_OK(raw.newPassword)) return json({ error: "Choose a password with at least 8 characters." }, 400);
+      const salt = rand(16);
+      await env.DB.prepare("INSERT INTO sublease_accounts (email,pw_hash,pw_salt,iterations,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET pw_hash=excluded.pw_hash, pw_salt=excluded.pw_salt, iterations=excluded.iterations, failed=0, locked_until=NULL, updated_at=excluded.updated_at")
+        .bind(email, await pwHash(raw.newPassword, salt), salt, PW_ITER, now, now).run();
+    }
+    await bump(env, "login_code");
+    return json(await newSession(env, h, email, now));
+  }
+  if (path === "/api/sublease/account/password" && request.method === "POST") {
+    // A signed-in student sets or changes their password. Needs the dashboard token for one of their listings.
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    const raw = await h.readJson(request).catch(() => ({}));
+    const row = await ownerRow(request, env, h, clean(raw.id, 12));
+    if (!row) return json({ error: "Please sign in again." }, 401);
+    if (!PW_OK(raw.password)) return json({ error: "Choose a password with at least 8 characters." }, 400);
+    const email = String(row.owner_email).toLowerCase(),
+      salt = rand(16);
+    await env.DB.prepare("INSERT INTO sublease_accounts (email,pw_hash,pw_salt,iterations,created_at,updated_at) VALUES (?,?,?,?,?,?) ON CONFLICT(email) DO UPDATE SET pw_hash=excluded.pw_hash, pw_salt=excluded.pw_salt, iterations=excluded.iterations, failed=0, locked_until=NULL, updated_at=excluded.updated_at")
+      .bind(email, await pwHash(raw.password, salt), salt, PW_ITER, now, now).run();
+    return json({ ok: true });
+  }
+  if (path === "/api/sublease/account/status" && request.method === "POST") {
+    if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
+    const raw = await h.readJson(request).catch(() => ({}));
+    const row = await ownerRow(request, env, h, clean(raw.id, 12));
+    if (!row) return json({ error: "Please sign in again." }, 401);
+    const a = await env.DB.prepare("SELECT 1 x FROM sublease_accounts WHERE email=?").bind(String(row.owner_email).toLowerCase()).first().catch(() => null);
+    return json({ hasPassword: !!a });
+  }
+  if (path === "/api/sublease/account/logout" && request.method === "POST") {
+    // Ends this browser's sign-in session (the "s_" token). Private-link tokens are unaffected.
+    const token = request.headers.get("x-manage-token") || "";
+    if (token.startsWith("s_")) await env.DB.prepare("DELETE FROM sublease_sessions WHERE token_hash=?").bind(await h.digest(token)).run().catch(() => null);
+    return json({ ok: true });
+  }
+
   if (path === "/api/sublease/signin" && request.method === "POST") {
     if (!h.isSameOrigin(request)) return json({ error: "Not allowed." }, 403);
     const raw = await h.readJson(request).catch(() => ({}));

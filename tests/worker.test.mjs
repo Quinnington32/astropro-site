@@ -80,6 +80,7 @@ before(async () => {
     "migrations/0045_market_posts.sql",
     "migrations/0043_sublease_picks.sql",
     "migrations/0045_market_posts.sql",
+    "migrations/0046_sublease_accounts.sql",
   ]) {
     const schema = await readFile(file, "utf8");
     await db.batch(
@@ -1504,4 +1505,54 @@ test("sublease two plans: $15 Post and $39.99 War Room set the plan, email the s
   assert.ok(mail.some((m) => m.to === "war@example.com" && /War Room plan/.test(m.text)));
   // under the Post price is rejected
   assert.equal((await pay(b, "TOOLOW0000001", "10.00")).ok, false);
+});
+
+test("war room login: emailed code, optional password, session opens the dashboard, logout ends it", async () => {
+  const mail = [];
+  const h = {
+    json: (data, status = 200) => Response.json(data, { status }),
+    readJson: (r) => r.json(),
+    isSameOrigin: () => true,
+    quota: async () => true,
+    notify: async () => {},
+    mail: async (m) => (mail.push(m), true),
+    digest: async (v) => createHash("sha256").update(v).digest("hex"),
+  };
+  const env = { DB: db };
+  const call = async (path, body, token) => {
+    const res = await handleSublease(new Request(origin + path, { method: "POST", headers: token ? { "x-manage-token": token } : {}, body: JSON.stringify(body) }), env, path, h);
+    return { status: res.status, body: await res.json() };
+  };
+  const mk = await mf.dispatchFetch(origin + "/api/sublease/listings", { method: "POST", headers: { Origin: origin, "Content-Type": "application/json", "CF-Connecting-IP": "192.0.2.191" }, body: JSON.stringify({
+    market: "housing-austin-tx", marketName: "Austin, TX", area: "West Campus", title: "Login test", description: "A place for the login test to use.", ownerName: "Lee", ownerEmail: "login@example.com", permission: "approved", type: "relet", furnished: "no", utilities: "no",
+    startDate: "2027-05-15", endDate: "2027-08-15", rent: 700, bedrooms: 1, bathrooms: 1, photos: ["data:image/jpeg;base64," + "A".repeat(200)], consent: true }) });
+  const id = (await mk.json()).id;
+  assert.ok(id);
+
+  // wrong password / unknown account: same generic failure
+  assert.equal((await call("/api/sublease/account/login", { email: "login@example.com", password: "whatever1" })).status, 401);
+  // ask for a code, read it from the email, log in and set a password in one step
+  assert.equal((await call("/api/sublease/account/code", { email: "login@example.com" })).body.ok, true);
+  const code = /(\d{6})/.exec(mail.filter((m) => m.to === "login@example.com").pop().subject)[1];
+  assert.equal((await call("/api/sublease/account/verify", { email: "login@example.com", code: "000000" })).status, 400);
+  const v = await call("/api/sublease/account/verify", { email: "login@example.com", code, newPassword: "correct horse" });
+  assert.equal(v.status, 200);
+  assert.ok(v.body.token.startsWith("s_"));
+  assert.ok(v.body.listings.some((l) => l.id === id));
+  assert.equal((await call("/api/sublease/account/verify", { email: "login@example.com", code })).status, 400, "a code works once");
+
+  // the session token opens the owner dashboard calls
+  assert.equal((await call("/api/sublease/account/status", { id }, v.body.token)).body.hasPassword, true);
+  // password login works, and a wrong one does not
+  const p = await call("/api/sublease/account/login", { email: "Login@Example.com", password: "correct horse" });
+  assert.equal(p.status, 200);
+  assert.equal((await call("/api/sublease/account/login", { email: "login@example.com", password: "nope nope nope" })).status, 401);
+  // lockout after repeated misses
+  for (let i = 0; i < 5; i++) await call("/api/sublease/account/login", { email: "login@example.com", password: "bad" + i });
+  assert.equal((await call("/api/sublease/account/login", { email: "login@example.com", password: "correct horse" })).status, 429);
+  // logout ends that session only
+  await call("/api/sublease/account/logout", {}, v.body.token);
+  assert.equal((await call("/api/sublease/account/status", { id }, v.body.token)).status, 401);
+  // another email's session cannot open this listing
+  assert.equal((await call("/api/sublease/account/status", { id }, "s_" + "0".repeat(48))).status, 401);
 });

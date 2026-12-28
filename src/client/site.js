@@ -1092,3 +1092,14 @@ window.addEventListener("hashchange", () => {
 });
 
 if (document.body.dataset.page === "financial-aid") import("./aid-room.js").catch(() => {});
+
+// Top menu: "Log in" until this browser has a saved War Room sign-in, then "My War Room".
+(() => {
+  try {
+    const last = localStorage.getItem("astropro.sublease.last");
+    const tok = last && localStorage.getItem("astropro.sublease." + last);
+    document.querySelectorAll("[data-war-login]").forEach((a) => {
+      if (last && tok) { a.textContent = "My War Room"; a.href = "sublease-manage.html#" + last + "." + tok; }
+    });
+  } catch {}
+})();
