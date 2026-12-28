@@ -1012,12 +1012,12 @@ managePage();
       once("calc_used");
       const owed = r * m,
         week = Math.round((r * 12) / 52),
-        days = Math.max(1, Math.round(39 / (r / 30)));
+        days = Math.max(1, Math.round(39.99 / (r / 30)));
       out.hidden = false;
       out.innerHTML =
         `<p>If nobody takes over, you still owe about <strong>${money(Math.round(owed))}</strong> in rent for the rest of your lease.</p>` +
         `<p>Every week the place sits empty costs you about <strong>${money(week)}</strong>.</p>` +
-        `<p>The Sublease War Room is <strong>$39 one time</strong>. That's about ${days} ${days === 1 ? "day" : "days"} of your rent.</p>` +
+        `<p>The Sublease War Room is <strong>$39.99 one time</strong>. That's about ${days} ${days === 1 ? "day" : "days"} of your rent.</p>` +
         `<p><a class="btn btn-primary" href="#start">Get started</a></p>`;
     };
     rent.addEventListener("input", run);
