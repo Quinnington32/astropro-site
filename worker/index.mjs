@@ -861,6 +861,11 @@ export async function handleRequest(request, env) {
         ? "/brand/index.html"
         : path;
   let response = await env.ASSETS.fetch(new Request(assetURL, request));
+  if (path.startsWith("/flyers/") && response.status === 200) {
+    const fh = new Headers(response.headers);
+    fh.set("access-control-allow-origin", "*");
+    response = new Response(response.body, { status: 200, headers: fh });
+  }
   if (path === "/sitemap.xml" && response.status === 200 && request.method === "GET") {
     const files = await customMarketFiles(env);
     if (files.length) {
