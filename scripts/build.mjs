@@ -25,6 +25,7 @@ const guides = [
   "career-guides",
   "financial-aid",
   "money-basics",
+  "student-loan-default",
   "tutoring",
   "wellbeing",
   "textbooks",
@@ -111,6 +112,12 @@ const resourceTypes = [
     "Official free practice and fee waivers for the SAT, ACT, CLEP, LSAT, GRE, and MCAT.",
   ],
   [
+    "student-loan-default",
+    "College costs",
+    "Student loan in default",
+    "Ways out of default, what to do if you can't pay, and loan cancellation options.",
+  ],
+  [
     "money-basics",
     "Everyday life",
     "Student finances",
@@ -164,6 +171,7 @@ const supportLinks = [
   ["tutoring", "tutoring.html", "Study help", "Tutoring and academic support when you’re stuck"],
   ["wellbeing", "wellbeing.html", "Wellbeing", "Support for stress, health, and balance"],
   ["money", "money-basics.html", "Money basics", "Budgeting, credit, and everyday money skills"],
+  ["money", "student-loan-default.html", "Student loan in default?", "Ways out of default and what to do if you can't pay"],
   ["scholarships", "financial-aid.html", "Financial aid", "FAFSA, grants, and deadlines explained"],
   ["guides", "career-guides.html", "Career guides", "Resumes, interviews, and applications"],
 ];
@@ -626,6 +634,10 @@ for (const slug of guides) {
       "Your FAFSA Work Room.",
       "Everything you need to apply for the FAFSA, with checklists, deadlines and tips we wish we knew.",
     ],
+    "student-loan-default": [
+      "There is a way out of default.",
+      "Clear steps for federal and private student loans, even if you can't afford payments.",
+    ],
     "money-basics": [
       "A little more money confidence.",
       "Understand aid refunds, build a budget, and get the basics in place.",
@@ -711,6 +723,7 @@ for (const slug of guides) {
       "Avoid mistakes",
     ],
     "money-basics": ["Aid refunds", "Budgeting", "Taxes", "Banking", "Earning"],
+    "student-loan-default": ["Find your loans", "What default means", "Ways out", "Can't pay", "Cancellation", "Private loans", "Scams", "Game plan", "FAQ", "Free help"],
     textbooks: ["Book finder", "Free books", "Rent or buy used", "Saving tips", "More products"],
     "student-products": ["Tech & software", "Furnish for less", "Essentials", "School supplies"],
     "test-prep": ["SAT, ACT & AP", "Credit by exam", "Graduate school", "Study tips"],

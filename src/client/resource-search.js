@@ -13,6 +13,11 @@ export const navigationResources = [
     "FAFSA, grants, loans, and official help paying for college.",
   ],
   [
+    "student-loan-default",
+    "Student loan in default",
+    "Get out of default, rehabilitation, consolidation, wage garnishment, private loans, and loan cancellation.",
+  ],
+  [
     "career-guides",
     "Career guides",
     "Resume and cover letter templates, interview preparation, and career direction.",
