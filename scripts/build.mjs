@@ -114,7 +114,7 @@ const resourceTypes = [
   [
     "student-loan-default",
     "College costs",
-    "Student loan in default",
+    "Student Debt Hub",
     "Ways out of default, what to do if you can't pay, and loan cancellation options.",
   ],
   [
@@ -162,6 +162,7 @@ const homeCategories = [
   ["discounts", "discounts.html", "Student Discounts", "butter"],
   ["guides", "apply-to-college.html", "Apply for College", "blue"],
   ["money", "financial-aid.html", "Financial Aid", "rose"],
+  ["money", "student-loan-default.html", "Student Debt Hub", "blue"],
   ["textbooks", "textbooks.html", "Book Store", "mint"],
   ["products", "student-products.html", "Student Products", "peach"],
   ["testprep", "test-prep.html", "Test Prep", "lavender"],
@@ -171,7 +172,6 @@ const supportLinks = [
   ["tutoring", "tutoring.html", "Study help", "Tutoring and academic support when you’re stuck"],
   ["wellbeing", "wellbeing.html", "Wellbeing", "Support for stress, health, and balance"],
   ["money", "money-basics.html", "Money basics", "Budgeting, credit, and everyday money skills"],
-  ["money", "student-loan-default.html", "Student loan in default?", "Ways out of default and what to do if you can't pay"],
   ["scholarships", "financial-aid.html", "Financial aid", "FAFSA, grants, and deadlines explained"],
   ["guides", "career-guides.html", "Career guides", "Resumes, interviews, and applications"],
 ];

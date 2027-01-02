@@ -14,8 +14,8 @@ export const navigationResources = [
   ],
   [
     "student-loan-default",
-    "Student loan in default",
-    "Get out of default, rehabilitation, consolidation, wage garnishment, private loans, and loan cancellation.",
+    "Student Debt Hub",
+    "Student loan default, get out of default, rehabilitation, consolidation, wage garnishment, private loans, and loan cancellation.",
   ],
   [
     "career-guides",
